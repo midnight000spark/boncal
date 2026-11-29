@@ -39,8 +39,8 @@ is excluded from this public distribution; that is a distribution boundary, not 
 that every external engine has a restrictive license.
 
 CI (`.github/workflows/ci.yml`) runs these checks on Ubuntu, Windows and macOS with
-Python 3.10 and 3.13; Ubuntu additionally covers 3.11 and 3.12. A local result applies
-to the local interpreter and platform; the individual CI jobs record the other environments.
+Python 3.10, 3.13, 3.14 and 3.15; Ubuntu additionally covers 3.11 and 3.12.
+A local result applies to the local interpreter and platform; the individual CI jobs record the other environments.
 The archive checks below use temporary environments and work without shell-specific paths.
 
 `tests/test_public_documentation.py` executes the Python snippets and CLI examples in
@@ -63,6 +63,16 @@ checks runtime dependencies, and installs the wheel and sdist in separate tempor
 environments outside the checkout. It checks the installed version, typing marker, both
 traditions, round trips, Bön behaviour, Shen refusal and `attested_range()`. The sdist
 includes the public documentation, tests and maintainer tools needed to run this source loop.
+
+CI also downloads the **original v1.0.0** wheel and sdist and checks their pinned SHA-256
+hashes before installing either format. To repeat that network-dependent compatibility check:
+
+```bash
+python tools/release.py check-published
+```
+
+This command checks the original release rather than a newly built candidate or a mutable
+`latest` release. A download, checksum or installation failure fails the check.
 
 To prepare a complete candidate in one command, start from a **clean committed checkout**
 of this public repository:

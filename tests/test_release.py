@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import subprocess
 import sys
@@ -94,6 +95,50 @@ def test_clean_archives_pass(project: Path, tmp_path: Path) -> None:
     artifacts(project, dist)
     wheel, sdist = release.inspect_archives(dist, project)
     assert wheel.is_file() and sdist.is_file()
+
+
+@pytest.mark.parametrize("corrupt", [None, "wheel", "sdist"])
+def test_published_hashes_gate_both_installs(monkeypatch: pytest.MonkeyPatch, corrupt: str | None):
+    payloads = {"wheel.whl": b"wheel fixture", "sdist.tar.gz": b"sdist fixture"}
+    monkeypatch.setattr(release, "PUBLISHED_HASHES", {
+        name: hashlib.sha256(data).hexdigest() for name, data in payloads.items()
+    })
+
+    def download(url: str, timeout: int) -> io.BytesIO:
+        assert timeout == 30
+        name = url.rsplit("/", 1)[1]
+        data = payloads[name]
+        if corrupt and name.startswith(corrupt):
+            data += b"corruption"
+        return io.BytesIO(data)
+
+    installed = []
+
+    def install(archives: tuple[Path, Path], version: str) -> None:
+        installed.append(([p.read_bytes() for p in archives], version))
+
+    monkeypatch.setattr(release, "urlopen", download)
+    monkeypatch.setattr(release, "install_distributions", install)
+    if corrupt:
+        with pytest.raises(ValueError, match="published hash mismatch"):
+            release.check_published()
+        assert installed == []
+    else:
+        release.check_published()
+        assert installed == [(list(payloads.values()), "1.0.0")]
+
+
+def test_published_download_failure_never_installs(monkeypatch: pytest.MonkeyPatch):
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("download unavailable")
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("install must not run after a download failure")
+
+    monkeypatch.setattr(release, "urlopen", fail)
+    monkeypatch.setattr(release, "install_distributions", unexpected)
+    with pytest.raises(OSError, match="download unavailable"):
+        release.check_published()
 
 
 @pytest.mark.parametrize(

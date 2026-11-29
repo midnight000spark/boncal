@@ -1,7 +1,7 @@
 # boncal
 
 [![CI](https://github.com/midnight000spark/boncal/actions/workflows/ci.yml/badge.svg)](https://github.com/midnight000spark/boncal/actions/workflows/ci.yml)
-[![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)](https://github.com/midnight000spark/boncal/blob/main/pyproject.toml)
+[![Python 3.10–3.15](https://img.shields.io/badge/python-3.10%E2%80%933.15-blue)](https://github.com/midnight000spark/boncal/blob/main/pyproject.toml)
 [![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · [Русский](README.ru.md)
