@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ['3.10', '3.13']
+        python-version: ['3.10', '3.13', '3.14', '3.15']
         include:
           - os: ubuntu-latest
             python-version: '3.11'
@@ -35,6 +35,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          allow-prereleases: false
       - name: install project and dev tooling
         run: python -m pip install -e ".[dev]"
       - name: lint
@@ -47,3 +48,5 @@ jobs:
         run: python -m build
       - name: inspect archives and install both formats outside the checkout
         run: python tools/release.py check dist
+      - name: install original published 1.0.0 wheel and sdist (pinned SHA-256)
+        run: python tools/release.py check-published

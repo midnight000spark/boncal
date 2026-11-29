@@ -1,6 +1,7 @@
 """Check built distributions, or prepare a release from a clean public Git commit.
 
 python tools/release.py check dist
+python tools/release.py check-published
 python tools/release.py prepare --output ../boncal-candidate
 python tools/release.py prepare --output ../boncal-candidate --draft
 
@@ -25,9 +26,17 @@ import tempfile
 import zipfile
 from email.parser import Parser
 from pathlib import Path, PurePosixPath
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "midnight000spark/boncal"
+# Original, immutable 1.0.0 assets: this compatibility check never follows "latest".
+PUBLISHED_HASHES = {
+    "boncal-1.0.0-py3-none-any.whl":
+        "48d32db07253d83d3217080d5066a6f3e929387c4d3e32ee6611c58d0bf744c2",
+    "boncal-1.0.0.tar.gz":
+        "3ede6fcc1f3659975c57506829d5542683f66867ee13b14804adc49a9e177478",
+}
 # Distribution paths, not source-text scanning. The public maintainer tools and tests
 # are intentional source-archive contents; research material is not.
 DOCS, TESTS = "docs", "tests"
@@ -288,6 +297,30 @@ def check_distributions(
         if pinned_files is None
         else declared_version(pinned_files["src/boncal/__init__.py"].decode("utf-8"))
     )
+    install_distributions(artifacts, expected_version)
+
+
+def check_published() -> None:
+    """Download the original release, verify both hashes, then test isolated installs."""
+    with tempfile.TemporaryDirectory(prefix="boncal-published-") as directory:
+        dist = Path(directory)
+        artifacts = []
+        for name, digest in PUBLISHED_HASHES.items():
+            url = f"https://github.com/{REPOSITORY}/releases/download/v1.0.0/{name}"
+            console("Downloading " + url)
+            with urlopen(url, timeout=30) as response:
+                data = response.read()
+            require(hashlib.sha256(data).hexdigest() == digest, f"published hash mismatch: {name}")
+            artifact = dist / name
+            artifact.write_bytes(data)
+            artifacts.append(artifact)
+        # Neither format is installed until both pinned hashes have been verified.
+        install_distributions((artifacts[0], artifacts[1]), "1.0.0")
+    console("PASS: original published 1.0.0 wheel and sdist")
+
+
+def install_distributions(artifacts: tuple[Path, Path], expected_version: str) -> None:
+    """Install each format with this interpreter, outside every source checkout."""
     with tempfile.TemporaryDirectory(prefix="boncal-install-") as directory:
         outside = Path(directory)
         for kind, artifact in zip(("wheel", "sdist"), artifacts, strict=True):
@@ -471,6 +504,7 @@ def main() -> int:
     subcommands = parser.add_subparsers(dest="command", required=True)
     check = subcommands.add_parser("check", help="inspect and install a built wheel and sdist")
     check.add_argument("dist", type=Path)
+    subcommands.add_parser("check-published", help="verify and install the original 1.0.0 assets")
     build = subcommands.add_parser("prepare", help="build a verified candidate from a clean commit")
     build.add_argument("--output", type=Path, required=True)
     build.add_argument("--draft", action="store_true", help="also create a GitHub draft")
@@ -478,6 +512,8 @@ def main() -> int:
     try:
         if args.command == "check":
             check_distributions(args.dist)
+        elif args.command == "check-published":
+            check_published()
         else:
             prepare(args.output, args.draft)
     except (
