@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "generated_by": "boncal (generated; do not edit by hand)",
+  "note": "Squeezed Calendar.attested_range() answer, extracted from the provenance of the comparison artifacts; its freshness is verified mechanically.",
+  "years_runs": [
+    [
+      1200,
+      2350
+    ]
+  ],
+  "lines": [
+    {
+      "key": "caltib (exact)",
+      "span": "1200–2350",
+      "character": "сплошь 1200–2350 помесячно"
+    },
+    {
+      "key": "tibcalendar (3-я линия)",
+      "span": "1600–2350",
+      "character": "сплошь 1600–2350 помесячно"
+    },
+    {
+      "key": "@hnw",
+      "span": "2001, 2006, 2024–2028",
+      "character": "дневная сверка выбранными окнами"
+    }
+  ]
+}

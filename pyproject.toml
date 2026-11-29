@@ -1,0 +1,87 @@
+[build-system]
+# PEP 639 (SPDX-строка лицензии и license-files) живёт в setuptools 77.0.0.
+requires = ["setuptools==83.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boncal"
+# Версия - одна, в boncal.__version__: копия в pyproject протухла бы молча.
+dynamic = ["version"]
+description = "Bon astrological calendar calculations (Python, exact arithmetic)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"                       # SPDX, PEP 639; текст - LICENSE в корне
+authors = [{ name = "boncal contributors" }]
+keywords = ["bon", "tibetan", "calendar", "astrology", "phugpa"]
+# Классификатор «License ::» убран: PEP 639 перенёс лицензию в поле `license`,
+# и setuptools 77+ считает старую форму устаревшей.
+classifiers = [
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Astronomy",
+  "Typing :: Typed",
+]
+
+# Единственный вход в бонский день из оболочки: python -m boncal И boncal.
+[project.scripts]
+boncal = "boncal.__main__:main"
+
+# Canonical URLs of the standalone public repository.
+[project.urls]
+Homepage = "https://github.com/midnight000spark/boncal"
+Repository = "https://github.com/midnight000spark/boncal"
+Issues = "https://github.com/midnight000spark/boncal/issues"
+Documentation = "https://github.com/midnight000spark/boncal/tree/main/docs"
+Changelog = "https://github.com/midnight000spark/boncal/blob/main/CHANGELOG.md"
+
+# Инструменты разработки; рантайм-зависимостей у пакета нет и быть не должно (stdlib-only).
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "build>=1.2"]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.dynamic]
+version = { attr = "boncal.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# PEP 561: without this the marker file lives in the tree and never reaches the
+# consumer's mypy, which is the only reader that cares about it.
+# `attested_manifest.json` едет вместе с пакетом: колесо не несёт артефактов сверки, и
+# им отвечается `Calendar.attested_range()`.
+[tool.setuptools.package-data]
+boncal = ["py.typed", "attested_manifest.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+markers = ["slow: перечисляет весь диапазон - минуты вместо секунд"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+# Vendored third-party code (faithful copy, see NOTICE) is not our lint target.
+extend-exclude = ["src/boncal/engine.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+
+# Публичное дерево не несёт каталога `scripts` рабочего проекта, поэтому `files` уже:
+# расхождение с рабочим конфигом - ровно одна строка, и её держит тест.
+[tool.mypy]
+python_version = "3.10"
+mypy_path = ["src", "tests"]
+files = ["src", "tests"]
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true

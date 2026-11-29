@@ -1,0 +1,157 @@
+boncal — third-party notices
+============================
+
+1. tibcal (code)
+----------------
+File:    src/boncal/engine.py (vendored; see item 1a for boncal's changes)
+Upstream: dorjeduck/tibcal — https://github.com/dorjeduck/tibcal
+File upstream: public/tibetan_calendar.py
+Git blob: 4e0b05fd90c6af8656ca0de3d99479824df873f6
+License: MIT — Copyright (c) 2026 Martin Dudek
+Full MIT text: see upstream LICENSE and LICENSE in this repository.
+
+1a. boncal's changes to the vendored file
+-----------------------------------------
+The vendored file is not a whole-file copy: boncal applied three changes, all
+outside the canonical mathematical subset. The canonical subset - `_true_jdn`,
+`_moon_tab`, `_sun_tab`, `_interp`, `_month_instances`, the constant tables and
+the epoch fields of `_PHUGPA` / `_TSURPHU` - is byte-for-byte the upstream file.
+
+  * Memoization (additive). `_true_jdn_key()` (the cache key) and
+    `_true_jdn_cached()` (`@lru_cache(maxsize=1024)`) sit between `_build_month`
+    and `_true_jdn`; the call site inside `_build_month` becomes
+    `_true_jdn_cached(_true_jdn_key(c, d, n))` - same arguments, same order. The
+    body of `_true_jdn` itself is unchanged. The key holds everything that
+    affects the answer (the tradition's constant bundle, the lunar day and the
+    true-month number), because a key that drops an argument answers with
+    somebody else's day, silently.
+  * Immutable result types. Upstream exposes mutable `@dataclass` result classes
+    with `list` containers; boncal makes `TibetanDate` / `TibetanMonth` /
+    `TibetanYear` frozen and stores `days` / `months` as tuples, built by explicit
+    constructors that copy any iterable. This closes a path by which a caller
+    could mutate a returned object and thereby change a later answer.
+  * Tradition type validation. `_const()` raises `TypeError` for anything but the
+    two `TibetanTradition` members; upstream silently answered as Tsurphu for an
+    unrecognised value.
+
+The measured price of the memoization and the details of the other two changes
+are recorded in the project's development notes, which are not part of this
+distribution. MIT permits use and modification with attribution; this file and
+the header of the vendored file are where the modifications are recorded.
+
+2. Svante Janson, "Tibetan Calendar Mathematics" (mathematical reference)
+-------------------------------------------------------------------------
+arXiv:1401.6285 — https://arxiv.org/abs/1401.6285
+The calendar algorithm and rational constants implemented by tibcal (and thus
+vendored here) follow this paper. Janson, Appendix A.1, states that the Bon
+calendar shares the Phugpa computational core, citing Berzin (1986). This is a
+secondary-source statement, not an independent attestation of every Bön calendar.
+Boncal's Bön layer uses that core by construction; see the calendar model for limits.
+
+3. @hnw/date-tibetan (test oracle)
+--------------------------------------------
+https://www.npmjs.com/package/@hnw/date-tibetan — MIT, Copyright (c) 2025
+Yoshio HANAWA (repository: github.com/hnw/date-tibetan).
+Not vendored: installed on demand into a scratch directory during development
+(pinned version 1.0.2) and used only as an external cross-check for modern dates.
+
+4. Recorded @hnw/date-tibetan output (development-time oracle data, not distributed)
+------------------------------------------------------------------------------------
+Two files, 2557 rows total of Tibetan calendar day labels (Phugpa), emitted by
+@hnw/date-tibetan 1.0.2 (MIT, above) on 2026-09-19 through the project's
+differential harness, so the differential check is hermetic (no Node needed in CI).
+Provenance is also stored in each file's first line:
+  hnw_phugpa_2024_2028.jsonl               — every day of 2024..2028 (1827 rows)
+  hnw_phugpa_a2_boundaries_2001_2006.jsonl — every day of 2001 and 2006 (730
+      rows), the years holding Janson's a2 divergence dates (Q5).
+The data is a cross-check only; the authoritative math is Janson (item 2) as
+implemented by tibcal (item 1). The oracle's transitive dependency `astronomia`
+4.2.0 (MIT, Copyright commenthol) is likewise not vendored. These files are not
+part of the distributed package.
+
+5. caltib (second test oracle)
+--------------------------------------------
+Package: caltib 0.3.2 — https://pypi.org/project/caltib/ (repository
+gantemur/caltib). License: MIT, "Copyright (c) 2026 Tsogtgerel Gantumur"
+(verified in the installed wheel's LICENSE file on 2026-09-19). No runtime
+dependencies.
+Not vendored: installed on demand into a scratch directory during development and
+used only as an independent oracle (exact rational arithmetic, Phugpa and Tsurphu).
+
+6. Recorded caltib output (development-time oracle data, not distributed)
+--------------------------------------------
+2972 rows, one per lunar month of 1927-01-01..2046-12-31 for each of the two
+traditions: the month's first Gregorian day plus its sequence of lunar-day
+numbers (a value twice = duplicated day, a missing number = skipped day).
+Emitted by caltib 0.3.2 (MIT, above) on 2026-09-20 through the project's
+differential harness; provenance is repeated in the file's first line.
+Cross-check only — the authoritative math remains Janson (item 2) as implemented
+by tibcal (item 1). Not part of the distributed package.
+
+7. tibcalendar / Tibastro (third test oracle; built locally, never vendored)
+--------------------------------------------
+Upstream: lscalendars/tibcalendar - https://github.com/lscalendars/tibcalendar
+Commit used: 5161997d59f2b7a5b7f4fcd64a06bcbc6b80664a (2014-12-24).
+Licence, read from the files themselves on 2026-09-20: COPYING says "The written
+source code, by Edward Henning and Elie Roux, is under BSD license", while the
+bundled mini-gmp/gnulib code is GPLv3+ and therefore the *bundle and compiled
+forms* are GPLv3+. Original calculations by Edward Henning; Tibastro by Elie Roux.
+We compile and run it inside a scratch directory purely as an independent
+cross-check: no upstream file, and no output of its CLI, is copied into this
+repository. We ship only OUR OWN harness (a single C probe) and a documented
+`mpz_div` compatibility shim needed to build it here; that harness is not part of
+the distributed package.
+
+8. Recorded tibcalendar/Henning output (development-time oracle data, not distributed)
+--------------------------------------------
+238 rows, one per lunar month starting in the sampled years
+1600/1700/1800/1850/1900/1950/2050/2100/2200, for Phugpa and Tsurphu: the
+month's first Gregorian day plus its sequence of lunar-day numbers. Emitted by
+the locally built oracle (item 7) on 2026-09-20 through the project's differential
+harness; its first line repeats the provenance and the measured list of 8
+disagreements with our lineage. Not part of the distributed package.
+
+9. Build and development tools (not part of the distribution)
+--------------------------------------------
+pytest, ruff, mypy and `build` are declared only under the `dev` extra: they are
+never imported by the library, never vendored, and never shipped in the wheel. The
+runtime distribution has no dependencies at all (verified on the built wheel: no
+unconditional `Requires-Dist` fields exist; only the `dev` extra adds any), which is
+the point of item 1's exact arithmetic.
+
+10. Licence policy for external Bön material
+--------------------------------------------
+Published Bön material is quoted only in short excerpts with a URL (research
+reports). Data generated by the proprietary FPYB Shen Calendar app and the
+Gyalshen Bön Calendar app is NOT used, scraped, or transcribed into this
+repository without written permission. Oracle corpora collected from closed or
+proprietary sources (Tibetan Nyingmapa Calendar / NMC among them) are kept OUTSIDE
+this repository, which holds none of their files and reads none of them at
+runtime: a corpus serves only as an independent verification oracle, and the
+documents may record aggregate counts and one-or-two example "date → value" pairs
+with a URL and an access date — never its files, fixtures, or values hardcoded
+into code or tests.
+
+10a. What the FPYB Shen Calendar oracle check did and did not copy
+-----------------------------------------------------------------------
+On 2026-10-10/11 the FPYB Shen Calendar for the Male Fire Horse year
+(19 January 2026 - 7 January 2027) was read as an external oracle and compared
+against this library's engine. What the project's verification report records:
+counts (12 of 12 months agreed; 349 of 354 lunar days agreed; 5 ±1 disagreements,
+all at skip/double boundaries) and at most two observed position pairs per case,
+each with URL and access date. What is NOT in this repository: any row, range or
+file of the app's dataset, and no new fixture. Compare is allowed, adopt is not.
+
+10b. The continuation of the same run (second pass)
+-------------------------------------------------------------------
+The second pass read the same app bundle (still one edition: 12 months, shen_month
+1..12), the Shen Calendar Key page and 251 FPYB posts through the site's public
+WordPress JSON API. What the project's verification report records: the
+skip/double overlap between our engine and the app (10 of 13-14 skipped lunar days
+and 6 of 7-8 doubled days identical), the proof that the app's `shen_day` column is
+the constellation number (0..26, 27 values) and not a lunar day, the 19 festival
+rules of the Key page resolved to app dates, 23 published "date -> lunar month/day"
+pairs for 2020-2026 (21 of 23 matched our engine), and the 1992 doubled-12th-month
+rule quoted from an open publication. What is NOT in this repository: any row,
+range or file of the FPYB or Gyalshen datasets, no scraped dump of posts, no new
+fixture, and no outgoing message to the tradition holders.
