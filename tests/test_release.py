@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import subprocess
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -54,6 +55,8 @@ def artifacts(root: Path, dist: Path, defect: str = "") -> None:
         wheel_files["boncal/__init__.py"] += b"# corruption\n"
     elif defect == "attribution":
         wheel_files[info + "licenses/NOTICE"] = b"altered attribution"
+    elif defect == "extra module":
+        wheel_files["boncal/uncommitted_extra.py"] = b"value = 42\n"
     elif defect == "private member":
         wheel_files["docs" + "/state.md"] = b"private"
     with zipfile.ZipFile(dist / "boncal-1.0.0-py3-none-any.whl", "w") as wheel:
@@ -69,7 +72,11 @@ def artifacts(root: Path, dist: Path, defect: str = "") -> None:
             if defect == "missing tool" and name == "tools/release.py":
                 continue
             sdist.add(path, arcname="boncal-1.0.0/" + name)
-        if defect == "symlink":
+        if defect == "extra sdist":
+            member = tarfile.TarInfo("boncal-1.0.0/src/boncal/uncommitted_extra.py")
+            member.size = 1
+            sdist.addfile(member, io.BytesIO(b"x"))
+        elif defect == "symlink":
             member = tarfile.TarInfo("boncal-1.0.0/src/link")
             member.type, member.linkname = tarfile.SYMTYPE, "../../outside"
             sdist.addfile(member)
@@ -89,6 +96,8 @@ def test_clean_archives_pass(project: Path, tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "defect",
     [
+        "extra module",
+        "extra sdist",
         "dependency",
         "conditional dependency",
         "version",
@@ -193,24 +202,77 @@ def test_draft_requires_matching_remote_tag(
         release.draft_preflight(tmp_path, "b" * 40, "v1.0.0")
 
 
-@pytest.mark.parametrize("existing", [True, False])
+@pytest.mark.parametrize("existing", ["published", "draft", "later-page", "missing"])
 def test_draft_preflight_checks_release_existence(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    existing: bool,
+    existing: str,
 ) -> None:
     commit = "a" * 40
     monkeypatch.setattr(release, "git", lambda *args: commit + "\trefs/tags/v1.0.0")
-    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: "true\n")
+
+    def api(argv: list[str], **kwargs: object) -> str:
+        if ".permissions.push" in argv:
+            return "true\n"
+        assert "--paginate" in argv, "release list must include every page"
+        assert any("releases?per_page=100" in arg for arg in argv)
+        previous = [f"v0.0.{index}" for index in range(100)] if existing == "later-page" else []
+        return "\n".join(previous + ([] if existing == "missing" else ["v1.0.0"]))
+
+    monkeypatch.setattr(subprocess, "check_output", api)
+    # The tag endpoint can see a published release while returning 404 for a draft.
     response = subprocess.CompletedProcess(
         [],
-        0 if existing else 1,
+        0 if existing == "published" else 1,
         stdout="{}",
-        stderr="" if existing else "gh: Not Found (HTTP 404)",
+        stderr="" if existing == "published" else "gh: Not Found (HTTP 404)",
     )
     monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: response)
-    if existing:
+    if existing != "missing":
         with pytest.raises(ValueError, match="already exists"):
             release.draft_preflight(tmp_path, commit, "v1.0.0")
     else:
         release.draft_preflight(tmp_path, commit, "v1.0.0")
+
+
+def test_prepare_refuses_files_introduced_after_snapshot(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository(project)
+    output = tmp_path / "candidate"
+
+    def planted_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+        if "pytest" in argv:
+            (cwd / "src/boncal/uncommitted_extra.py").write_text("value = 42\n", encoding="utf-8")
+        elif "build" in argv:
+            artifacts(cwd, Path(argv[argv.index("--outdir") + 1]))
+
+    monkeypatch.setattr(release, "run", planted_run)
+    with pytest.raises(ValueError, match="inventory differs"):
+        release.prepare(output, False, project)
+    assert not output.exists()
+    assert not (project / "src/boncal/uncommitted_extra.py").exists()
+
+
+def test_command_log_handles_legacy_console(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = io.BytesIO()
+    console = io.TextIOWrapper(captured, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", console)
+    environments: list[dict[str, str]] = []
+
+    def child(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        environment = kwargs.get("env")
+        assert isinstance(environment, dict)
+        environments.append(environment)
+        return subprocess.CompletedProcess([], 0)
+
+    monkeypatch.setattr(subprocess, "run", child)
+    release.run(["python", "результат with spaces"], tmp_path)
+    console.flush()
+    assert b"\\u0440" in captured.getvalue()
+    assert environments[0]["PYTHONIOENCODING"] == "cp1252:backslashreplace"

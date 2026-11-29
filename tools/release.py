@@ -31,6 +31,7 @@ REPOSITORY = "midnight000spark/boncal"
 # Distribution paths, not source-text scanning. The public maintainer tools and tests
 # are intentional source-archive contents; research material is not.
 DOCS, TESTS = "docs", "tests"
+PACKAGE_PREFIX = "src/" + "boncal/"
 FORBIDDEN = (
     ".git/",
     ".tmp/",
@@ -48,6 +49,14 @@ FORBIDDEN = (
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def console(message: str, *, error: bool = False) -> None:
+    stream = sys.stderr if error else sys.stdout
+    encoding = stream.encoding or "utf-8"
+    # A redirected legacy Windows console must not abort on a Unicode checkout path.
+    printable = message.encode(encoding, errors="backslashreplace").decode(encoding)
+    print(printable, file=stream, flush=True)
 
 
 def version(root: Path) -> str:
@@ -69,7 +78,12 @@ def declared_version(text: str) -> str:
 
 
 def run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
-    print("+ " + shlex.join(argv), flush=True)
+    console("+ " + shlex.join(argv))
+    if env is None:
+        env = {
+            **os.environ,
+            "PYTHONIOENCODING": f"{sys.stdout.encoding or 'utf-8'}:backslashreplace",
+        }
     subprocess.run(argv, cwd=cwd, env=env, check=True)
 
 
@@ -103,14 +117,37 @@ def safe_name(name: str) -> None:
     require(not any(token in name for token in FORBIDDEN), f"private archive member: {name}")
 
 
-def inspect_archives(dist: Path, root: Path) -> tuple[Path, Path]:
-    expected_version = version(root)
+def distribution_sources(root: Path) -> dict[str, bytes]:
+    expected = {f"src/{name}": data for name, data in source_files(root).items()}
+    for name in ("LICENSE", "NOTICE", "README.md", "README.ru.md", "pyproject.toml"):
+        expected[name] = (root / name).read_bytes()
+    for name in ("MANIFEST.in", "setup.cfg"):
+        if (root / name).is_file():
+            expected[name] = (root / name).read_bytes()
+    for folder, pattern in (("docs", "*.md"), ("tools", "*.py"), ("tests", "*.py")):
+        expected.update(
+            {p.relative_to(root).as_posix(): p.read_bytes() for p in (root / folder).rglob(pattern)}
+        )
+    return expected
+
+
+def inspect_archives(
+    dist: Path,
+    root: Path,
+    pinned_files: dict[str, bytes] | None = None,
+) -> tuple[Path, Path]:
+    expected = distribution_sources(root) if pinned_files is None else pinned_files
+    expected_version = declared_version(expected["src/boncal/__init__.py"].decode("utf-8"))
     wheels, sources = sorted(dist.glob("*.whl")), sorted(dist.glob("*.tar.gz"))
     require(len(wheels) == len(sources) == 1, "expected exactly one wheel and one sdist")
     wheel, sdist = wheels[0], sources[0]
     require(wheel.name == f"boncal-{expected_version}-py3-none-any.whl", "unexpected wheel name")
     require(sdist.name == f"boncal-{expected_version}.tar.gz", "unexpected sdist name")
-    package = source_files(root)
+    package = {
+        name.removeprefix("src/"): data
+        for name, data in expected.items()
+        if name.startswith(PACKAGE_PREFIX)
+    }
     require(bool(package) and "boncal/py.typed" in package, "source package is incomplete")
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
@@ -135,10 +172,17 @@ def inspect_archives(dist: Path, root: Path) -> tuple[Path, Path]:
                 f"wheel source mismatch or missing file: {name}",
             )
         prefix = metadata_names[0].removesuffix("METADATA")
+        require(prefix == f"boncal-{expected_version}.dist-info/", "unexpected wheel metadata root")
+        require(
+            all(n.startswith(("boncal/", prefix)) for n in names),
+            "unexpected wheel payload outside the package",
+        )
+        inventory = {n for n in names if n.startswith("boncal/") and not n.endswith("/")}
+        require(inventory == set(package), "wheel package inventory differs from source")
         for legal in ("LICENSE", "NOTICE"):
             name = f"{prefix}licenses/{legal}"
             require(
-                name in names and archive.read(name) == (root / legal).read_bytes(),
+                name in names and archive.read(name) == expected[legal],
                 f"wheel attribution missing or changed: {legal}",
             )
     with tarfile.open(sdist) as archive:
@@ -146,16 +190,32 @@ def inspect_archives(dist: Path, root: Path) -> tuple[Path, Path]:
         names = [m.name for m in members]
         require(len(names) == len(set(names)), "duplicate sdist members")
         prefix = f"boncal-{expected_version}/"
-        required = {f"src/{name}": content for name, content in package.items()}
-        for name in ("LICENSE", "NOTICE", "README.md", "README.ru.md", "pyproject.toml"):
-            required[name] = (root / name).read_bytes()
-        for folder, pattern in (("docs", "*.md"), ("tools", "*.py"), ("tests", "*.py")):
-            required.update(
-                {
-                    p.relative_to(root).as_posix(): p.read_bytes()
-                    for p in (root / folder).rglob(pattern)
-                }
+        required = {
+            name: data
+            for name, data in expected.items()
+            if name.startswith((PACKAGE_PREFIX, "docs/", "tools/", "tests/"))
+            or name
+            in {
+                "LICENSE",
+                "NOTICE",
+                "README.md",
+                "README.ru.md",
+                "pyproject.toml",
+                "MANIFEST.in",
+                "setup.cfg",
+            }
+        }
+        generated = {"PKG-INFO", "setup.cfg"} | {
+            "src/" + "boncal.egg-info/" + name
+            for name in (
+                "PKG-INFO",
+                "SOURCES.txt",
+                "dependency_links.txt",
+                "entry_points.txt",
+                "requires.txt",
+                "top_level.txt",
             )
+        }
         for member in members:
             safe_name(member.name)
             require(member.isfile() or member.isdir(), "sdist links or special files are forbidden")
@@ -163,15 +223,25 @@ def inspect_archives(dist: Path, root: Path) -> tuple[Path, Path]:
                 member.name == prefix[:-1] or member.name.startswith(prefix),
                 "unexpected sdist root",
             )
+            if member.isfile():
+                relative = member.name.removeprefix(prefix)
+                require(
+                    relative in expected or relative in generated,
+                    f"sdist payload is not in the source snapshot: {relative}",
+                )
+                if relative in expected:
+                    stream = archive.extractfile(member)
+                    require(
+                        stream is not None and stream.read() == expected[relative],
+                        f"sdist source differs from snapshot: {relative}",
+                    )
         for name, content in required.items():
             archived = archive.extractfile(prefix + name) if prefix + name in names else None
             require(
                 archived is not None and archived.read() == content,
                 f"sdist source mismatch or missing file: {name}",
             )
-    print(
-        "PASS: archive contents, source bytes, attribution and no runtime dependencies", flush=True
-    )
+    console("PASS: archive contents, source bytes, attribution and no runtime dependencies")
     return wheel, sdist
 
 
@@ -207,8 +277,17 @@ print("PASS: installed version, typing, both traditions, round trip, range, Bon 
 """
 
 
-def check_distributions(dist: Path, root: Path = ROOT) -> None:
-    artifacts = inspect_archives(dist, root)
+def check_distributions(
+    dist: Path,
+    root: Path = ROOT,
+    pinned_files: dict[str, bytes] | None = None,
+) -> None:
+    artifacts = inspect_archives(dist, root, pinned_files)
+    expected_version = (
+        version(root)
+        if pinned_files is None
+        else declared_version(pinned_files["src/boncal/__init__.py"].decode("utf-8"))
+    )
     with tempfile.TemporaryDirectory(prefix="boncal-install-") as directory:
         outside = Path(directory)
         for kind, artifact in zip(("wheel", "sdist"), artifacts, strict=True):
@@ -227,7 +306,7 @@ def check_distributions(dist: Path, root: Path = ROOT) -> None:
                 ],
                 outside,
             )
-            run([str(python), "-I", "-c", SMOKE, version(root)], outside)
+            run([str(python), "-I", "-c", SMOKE, expected_version], outside)
             run([str(python), "-I", "-m", "boncal", "--version"], outside)
             run([str(python), "-m", "pip", "check"], outside)
 
@@ -261,17 +340,22 @@ def draft_preflight(root: Path, commit: str, tag: str) -> None:
         cwd=root,
     ).strip()
     require(permission == "true", "GitHub push permission is required to create a draft")
-    existing = subprocess.run(
-        ["gh", "api", f"repos/{REPOSITORY}/releases/tags/{tag}"],
-        capture_output=True,
+    # The tag endpoint only returns published releases. Authenticated release lists
+    # include drafts for push users; paginate so an older draft cannot be missed.
+    existing = subprocess.check_output(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            f"repos/{REPOSITORY}/releases?per_page=100",
+            "--jq",
+            ".[].tag_name",
+        ],
         text=True,
         encoding="utf-8",
         cwd=root,
-    )
-    require(
-        existing.returncode != 0, "a release already exists; existing releases are never replaced"
-    )
-    require("HTTP 404" in existing.stderr, "could not establish that the release does not exist")
+    ).splitlines()
+    require(tag not in existing, "a release already exists; existing releases are never replaced")
 
 
 def snapshot(root: Path, destination: Path, commit: str) -> list[str]:
@@ -309,7 +393,10 @@ def prepare(output: Path, draft: bool, root: Path = ROOT) -> None:
         candidate.mkdir()
         paths = snapshot(root, candidate, commit)
         sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
-        source_hashes = {name: sha(candidate / name) for name in sorted(paths)}
+        pinned_files = {name: (candidate / name).read_bytes() for name in sorted(paths)}
+        source_hashes = {
+            name: hashlib.sha256(data).hexdigest() for name, data in pinned_files.items()
+        }
         env = {
             **os.environ,
             "PYTHONPATH": str(candidate / "src"),
@@ -320,7 +407,7 @@ def prepare(output: Path, draft: bool, root: Path = ROOT) -> None:
             run([sys.executable, "-m", module, *arguments], candidate, env)
         dist = Path(directory) / "dist"
         run([sys.executable, "-m", "build", "--outdir", str(dist)], candidate, env)
-        check_distributions(dist, candidate)
+        check_distributions(dist, candidate, pinned_files)
         require(
             all(sha(candidate / name) == digest for name, digest in source_hashes.items()),
             "source changed during release preparation",
@@ -376,7 +463,7 @@ def prepare(output: Path, draft: bool, root: Path = ROOT) -> None:
             ],
             root,
         )
-    print(f"PASS: verified release candidate from {commit}\nOutput: {output}", flush=True)
+    console(f"PASS: verified release candidate from {commit}\nOutput: {output}")
 
 
 def main() -> int:
@@ -400,7 +487,7 @@ def main() -> int:
         zipfile.BadZipFile,
         tarfile.TarError,
     ) as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        console(f"FAIL: {exc}", error=True)
         return 1
     return 0
 
