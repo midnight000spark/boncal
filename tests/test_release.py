@@ -10,7 +10,10 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from tools import release
+
+# The console-script pytest entrypoint need not put the checkout root on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools import release  # noqa: E402
 
 
 @pytest.fixture
