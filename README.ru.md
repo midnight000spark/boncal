@@ -66,8 +66,13 @@ from boncal import Calendar
 
 cal = Calendar()                          # Phugpa; другую традицию передают первым аргументом
 day = cal.from_gregorian(date(2026, 2, 18))
-print(day)                                # TibetanDate(..., day=1, ..., gregorian=2026-02-18)
-print(cal.month(2026, 1).days[0])          # первый лунный день месяца
+print(day.year, day.month, day.day)
+print(cal.to_gregorian(day))
+```
+
+```console
+2026 1 1
+2026-02-18
 ```
 
 Бонский слой — `boncal.BonCalendar` поверх тех же ответов. Каждая запись несёт источник и статус
@@ -77,13 +82,20 @@ print(cal.month(2026, 1).days[0])          # первый лунный день 
 from datetime import date
 from boncal import BonCalendar, UnconfirmedRuleError, bon
 
-BonCalendar().day(date(2026, 1, 19)).is_losar   # True: первый календарный день Хор-12
-bon.zhang_zhung_losar(2027)                     # date(2027, 1, 8) - первый календарный день Хор-12
+print(BonCalendar().day(date(2026, 1, 19)).is_losar)
+print(bon.zhang_zhung_losar(2027))  # первый календарный день Хор-12
 try:
     bon.shen_month(8)                           # без opt-in -> UnconfirmedRuleError
 except UnconfirmedRuleError:
     print("правило не подтверждено источником")
-bon.shen_month(8, accept_unconfirmed=True)      # int: 9; статус гипотезы доступен отдельно
+print(bon.shen_month(8, accept_unconfirmed=True))  # гипотеза
+```
+
+```console
+True
+2027-01-08
+правило не подтверждено источником
+9
 ```
 
 Полные сценарии — «день → ответ», «год → таблица», «бонская практика» — в
@@ -136,6 +148,11 @@ python -m pytest tests
 ограничения описаны отдельно; совпадение движков с общими математическими источниками
 не является независимым историческим подтверждением традиции Бон.
 
+Публичный CI проверяет Ubuntu, Windows и macOS. Python-примеры и показанный вывод CLI
+из README EN/RU и обоих пользовательских гидов исполняются тестами; установочные
+инструкции не запускаются как примеры. Переносимая проверка архивов и подготовка
+будущего релиза одной командой описаны в [Contributing](CONTRIBUTING.md).
+
 ## Лицензия
 
 MIT. Сторонние компоненты, версии, коммиты и атрибуция — в `NOTICE`. Данные закрытых бонских
@@ -152,3 +169,4 @@ MIT. Сторонние компоненты, версии, коммиты и а
 - [версионная политика](./docs/ru/release-policy.md) — версии и что считается ломающим изменением;
 - [CHANGELOG.md](CHANGELOG.md) — что изменилось в каком релизе;
 - [CONTRIBUTING.md](CONTRIBUTING.md) — как собрать и прогнать проверки.
+

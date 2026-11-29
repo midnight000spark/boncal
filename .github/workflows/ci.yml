@@ -1,17 +1,4 @@
-# CI: the gate of this repository, on a clean runner.
-#
-# This workflow is deliberately autonomous. The repository it ships in carries no oracle data, no
-# closed-source corpora and no internal tooling, so every step here is reproducible from the tree
-# alone: install the tooling, lint, type-check, test, build the distribution, and prove the built
-# wheel answers for itself.
-#
-# What it deliberately does NOT do:
-#   * no secrets, no publishing, no package upload, no bot comments, no `continue-on-error`: a red
-#     run means the tree is red, and a check that cannot fail is not a check.
-#   * no external oracle: reference outputs and the internal comparison harness are excluded
-#     from this public distribution; proprietary corpora have separate redistribution limits.
-#   * no copy of a check list that could drift: the steps below are the checks themselves, and the
-#     same ones are documented in CONTRIBUTING.md.
+# Autonomous public CI: all checks use this checkout and portable maintainer tools.
 name: ci
 
 on:
@@ -19,138 +6,44 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Least privilege: this workflow only ever reads the tree and builds artifacts.
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   check:
-    # `requires-python = ">=3.10"`: the floor is the supported minimum and must stay green, plus
-    # one current release so an upstream change is seen before a user sees it.
-    name: check (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: check (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
-      # No fail-fast: a break on the newest interpreter must not hide the state of the floor.
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13']
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ['3.10', '3.13']
+        include:
+          - os: ubuntu-latest
+            python-version: '3.11'
+          - os: ubuntu-latest
+            python-version: '3.12'
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-
       - name: install project and dev tooling
-        # The runtime distribution has no dependencies; the `dev` extra is only pytest/ruff/mypy/
-        # build. `-e .` keeps the tree importable exactly as a consumer's install would be.
-        run: |
-          python -m pip install -U pip
-          python -m pip install -e ".[dev]"
-
+        run: python -m pip install -e ".[dev]"
       - name: lint
         run: ruff check .
-
       - name: type-check
         run: mypy
-
-      - name: test
+      - name: test API, documentation examples and release guards
         run: python -m pytest -q
-
       - name: build wheel and sdist
         run: python -m build
-
-      - name: inspect the built archives (no private paths, no runtime deps)
-        # The public tree is exported by an allowlist and confined to what a consumer needs; this
-        # step proves the *artifacts* carry none of the internal paths and that the wheel declares
-        # no unconditional runtime dependency. It reads the archives, it does not trust a list.
-        run: |
-          python - <<'PY'
-          import glob
-          import tarfile
-          import zipfile
-          D, T = "docs", "tests"
-          # Spelled from parts so this workflow file itself never carries the paths it forbids.
-          forbidden = (
-              D + "/state.md", D + "/report", D + "/decisions", D + "/plan.md",
-              "scr" + "ipts/", "AGENTS.md", T + "/fixtures", "." + "tmp/",
-              "constr" + "aints/",
-          )
-          wheels, sdists = sorted(glob.glob("dist/*.whl")), sorted(glob.glob("dist/*.tar.gz"))
-          assert wheels and sdists, (wheels, sdists)
-          for path in wheels:
-              with zipfile.ZipFile(path) as zf:
-                  names = zf.namelist()
-                  meta = zf.read([n for n in names if n.endswith("METADATA")][0]).decode()
-              joined = "\n".join(names) + "\n" + meta
-              for token in forbidden:
-                  assert token not in joined, (path, token)
-              runtime = [ln for ln in meta.splitlines()
-                         if ln.startswith("Requires-Dist") and "extra ==" not in ln]
-              assert not runtime, (path, runtime)
-          for path in sdists:
-              with tarfile.open(path) as tar:
-                  names = "\n".join(tar.getnames())
-              for token in forbidden:
-                  assert token not in names, (path, token)
-          print("archives: no private paths; wheel has no unconditional Requires-Dist")
-          PY
-
-      - name: install the wheel in isolation and query it
-        # Install the wheel into an environment where the source tree is not on the path, then ask
-        # the questions a consumer would ask: version, a computed day, and the range of years that
-        # has external backing (which the wheel answers from its bundled manifest, not from the
-        # tree). No unconditional `Requires-Dist` may exist: no runtime dependency is the point.
-        run: |
-          python -m venv /tmp/wheel-env
-          /tmp/wheel-env/bin/pip install --quiet dist/*.whl
-          cd /tmp
-          /tmp/wheel-env/bin/python -m boncal --version
-          /tmp/wheel-env/bin/python -c "from datetime import date; import boncal; \
-            cal = boncal.Calendar(); print(cal.from_gregorian(date(2026, 2, 18)).day); \
-            years = cal.attested_range(); print(len(years), years[0], years[-1])"
-          /tmp/wheel-env/bin/python -c "import importlib.metadata as m; \
-            runtime = [r for r in (m.requires('boncal') or []) if 'extra ==' not in r]; \
-            assert not runtime, runtime; print('Requires-Dist (runtime): empty')"
-          /tmp/wheel-env/bin/python - <<'PY'
-          from datetime import date
-          from importlib.metadata import version
-          from pathlib import Path
-          import boncal
-          from boncal import BonCalendar, Calendar, TibetanTradition, UnconfirmedRuleError
-          assert version("boncal") == boncal.__version__
-          assert (Path(boncal.__file__).parent / "py.typed").is_file()
-          for tradition in TibetanTradition:
-              cal = Calendar(tradition)
-              day = cal.from_gregorian(date(2026, 2, 18))
-              assert (day.year, day.month, day.day) == (2026, 1, 1)
-              assert cal.to_gregorian(day) == date(2026, 2, 18)
-          bon = BonCalendar()
-          assert bon.day(date(2026, 1, 19)).is_losar
-          assert bon.losar(2026) == date(2026, 1, 19)
-          try:
-              bon.shen_month(8)
-          except UnconfirmedRuleError:
-              pass
-          else:
-              raise AssertionError("Shen accepted without opt-in")
-          assert bon.shen_month(8, accept_unconfirmed=True) == 9
-          print("Installed wheel: version, typing, both traditions, round trip, Bön and Shen OK")
-          PY
-
-      - name: install the sdist in isolation and query it
-        # The sdist is rebuilt from its own sources by pip; building it proves the published source
-        # archive is complete, not only the wheel.
-        run: |
-          python -m venv /tmp/sdist-env
-          /tmp/sdist-env/bin/pip install --quiet dist/*.tar.gz
-          cd /tmp
-          /tmp/sdist-env/bin/python -m boncal --version
-          /tmp/sdist-env/bin/python -c "from datetime import date; import boncal; \
-            assert boncal.Calendar().from_gregorian(date(2026, 2, 18)).day == 1; \
-            years = boncal.Calendar().attested_range(); print(len(years), years[0], years[-1])"
+      - name: inspect archives and install both formats outside the checkout
+        run: python tools/release.py check dist

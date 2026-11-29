@@ -65,11 +65,16 @@ from boncal import Calendar, TibetanTradition
 
 calendar = Calendar(TibetanTradition.PHUGPA)
 day = calendar.from_gregorian(date(2026, 2, 18))
-print(day.year, day.month, day.day)          # 2026 1 1
-print(calendar.to_gregorian(day))            # 2026-02-18
+print(day.year, day.month, day.day)
+print(calendar.to_gregorian(day))
 
 # The second computational tradition is available explicitly:
 tsurphu = Calendar(TibetanTradition.TSURPHU)
+```
+
+```console
+2026 1 1
+2026-02-18
 ```
 
 ### Gregorian date → Bön calendar information
@@ -80,7 +85,11 @@ from boncal import BonCalendar
 
 bon = BonCalendar()
 day = bon.day(date(2026, 1, 19))
-print(day.is_losar)                          # True: the first calendar day of Horda 12
+print(day.is_losar)  # the first calendar day of Horda 12
+```
+
+```console
+True
 ```
 
 ### An unconfirmed rule requires explicit opt-in
@@ -97,7 +106,12 @@ except UnconfirmedRuleError:
     print("Shen numbering requires an explicit opt-in")
 
 proposed_number = bon.shen_month(8, accept_unconfirmed=True)
-print(proposed_number)                       # a hypothesis, not a source-confirmed result
+print(proposed_number)  # a hypothesis, not a source-confirmed result
+```
+
+```console
+Shen numbering requires an explicit opt-in
+9
 ```
 
 ## What the library does — and what it does not establish
@@ -123,9 +137,9 @@ print(proposed_number)                       # a hypothesis, not a source-confir
 
 ## Testing and reproducibility
 
-The public repository ships standalone tests and a CI workflow that lints, type-checks,
-tests, builds the distribution and installs both the wheel and the sdist in clean
-environments. The full oracle-validation datasets and the project's private verification
+The public repository ships standalone tests and CI on Ubuntu, Windows and macOS.
+It lints, type-checks, runs API and documentation examples, builds the distribution,
+and installs both the wheel and the sdist in clean environments. The full oracle-validation datasets and the project's private verification
 harness are **not** included: passing this public CI does not independently reproduce the
 project's historical external-oracle comparison. See the sources and limitations page for
 what the published evidence does and does not cover.
@@ -135,6 +149,7 @@ python -m pytest -q
 ```
 
 Install the development tools first as described in [Contributing](CONTRIBUTING.md).
+That guide also describes the portable archive check and one-command release preparation.
 The external engines share mathematical sources: agreement between implementations is not
 independent historical confirmation of the Bön tradition.
 
