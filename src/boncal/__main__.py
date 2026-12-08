@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import date
 from typing import Any, TextIO
@@ -18,6 +19,7 @@ from .engine import TibetanTradition
 
 LOSAR_LABEL = "Чжанчжун-лосар"
 SHEN_CAVEAT = "правило нумерации не подтверждено источником"
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -83,19 +85,32 @@ def _render(payload: dict[str, Any], out: TextIO) -> None:
         print(f"  Нумерация Shen: {payload['shen']} [ГИПОТЕЗА] - " + SHEN_CAVEAT, file=out)
 
 
-def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
+def main(argv: list[str] | None = None, out: TextIO | None = None,
+         err: TextIO | None = None) -> int:
     stream = out if out is not None else sys.stdout
+    err_stream = err if err is not None else sys.stderr
     args = _parser().parse_args(argv)
     if args.date is None:
-        _parser().error("нужна дата в формате ГГГГ-ММ-ДД (например 2026-01-19)")
+        msg = "нужна дата в формате ГГГГ-ММ-ДД (например 2026-01-19)"
+        if err is None:
+            _parser().error(msg)
+        print(f"boncal: error: {msg}", file=err_stream)
+        raise SystemExit(2)
+    if ISO_DATE_RE.fullmatch(args.date) is None:
+        print(f"boncal: нужна дата в формате ГГГГ-ММ-ДД, получено {args.date!r}", file=err_stream)
+        return 2
     try:
         g = date.fromisoformat(args.date)
     except ValueError:
-        print(f"boncal: нужна дата в формате ГГГГ-ММ-ДД, получено {args.date!r}", file=stream)
+        print(f"boncal: нужна дата в формате ГГГГ-ММ-ДД, получено {args.date!r}", file=err_stream)
         return 2
 
     cal = BonCalendar(tradition=TibetanTradition(args.tradition))
-    day = cal.day(g)
+    try:
+        day = cal.day(g)
+    except ValueError as exc:
+        print(f"boncal: {exc}", file=err_stream)
+        return 1
     shen: int | None = None
     if args.shen:
         shen = cal.shen_month(day.horda.month, accept_unconfirmed=True)

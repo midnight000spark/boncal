@@ -69,14 +69,19 @@ def provenance_of(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8").splitlines()[0])["provenance"]
 
 
+def _has_fixtures(root: Path) -> bool:
+    """Whether ``root/tests/fixtures`` exists and holds at least one known line artifact."""
+    return (root / FIXTURES).is_dir() and any(line.fixtures(root) for line in LINES)
+
+
 def fixtures_root(root: Path | None = None) -> Path:
     """Where the comparison artifacts are, or a loud failure saying they are not here."""
     base = TREE if root is None else Path(root)
     path = base / FIXTURES
-    if not path.is_dir():
+    if not _has_fixtures(base):
         raise FileNotFoundError(
-            f"внешняя сверка не найдена: нет каталога {path}. Перечень лет выжимается из "
-            "provenance артефактов этого репозитория; установленное колесо их не несёт и "
+            f"внешняя сверка не найдена: нет артефактов сверки в {path}. Перечень лет выжимается "
+            "из provenance артефактов этого репозитория; установленное колесо их не несёт и "
             "отвечает манифестом, если он поставлен с пакетом - иначе этот отказ, "
             "вне дерева проекта за вопрос отвечает docs/user-guide.md §5."
         )
@@ -94,7 +99,7 @@ class Line:
     per_tradition: bool = True
 
     def fixtures(self, root: Path = TREE) -> list[Path]:
-        return sorted((root / FIXTURES).glob(self.glob))
+        return [p for p in sorted((root / FIXTURES).glob(self.glob)) if p.is_file()]
 
 
 LINES = (
@@ -178,10 +183,11 @@ def line_years(line: Line, root: Path = TREE) -> set[int]:
 
 def coverage_by_line(root: Path = TREE) -> list[tuple[str, str, str]]:
     """(line, coverage as segments, character of it) - only what the passports record."""
-    if not (root / FIXTURES).is_dir():
+    if not _has_fixtures(root):
         doc = _manifest_doc()
         if doc is not None:
             return [(entry["key"], entry["span"], entry["character"]) for entry in doc["lines"]]
+        fixtures_root(root)
     out: list[tuple[str, str, str]] = []
     for line in LINES:
         runs = _segments(line_years(line, root))
@@ -200,7 +206,7 @@ def coverage_by_line(root: Path = TREE) -> list[tuple[str, str, str]]:
 def years_report(root: Path = TREE) -> str:
     """The `--years` text: one line per line, then the breakdown per artifact."""
     lines = [f"{key}: {span} — {kind}" for key, span, kind in coverage_by_line(root)]
-    if not (root / FIXTURES).is_dir():
+    if not _has_fixtures(root):
         return "\n".join(lines)          # колесо: разбивку по артефактам дать нечем
     detail: list[str] = []
     for line in LINES:
@@ -241,7 +247,7 @@ def attested_years(root: Path | None = None) -> list[int]:
     present does it refuse: an empty list would be the claim «nothing is attested».
     """
     base = TREE if root is None else Path(root)
-    if (base / FIXTURES).is_dir():
+    if _has_fixtures(base):
         years: set[int] = set()
         for line in LINES:
             years |= line_years(line, base)

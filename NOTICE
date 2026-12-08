@@ -12,7 +12,7 @@ Full MIT text: see upstream LICENSE and LICENSE in this repository.
 
 1a. boncal's changes to the vendored file
 -----------------------------------------
-The vendored file is not a whole-file copy: boncal applied three changes, all
+The vendored file is not a whole-file copy: boncal applied five changes, all
 outside the canonical mathematical subset. The canonical subset - `_true_jdn`,
 `_moon_tab`, `_sun_tab`, `_interp`, `_month_instances`, the constant tables and
 the epoch fields of `_PHUGPA` / `_TSURPHU` - is byte-for-byte the upstream file.
@@ -33,8 +33,13 @@ the epoch fields of `_PHUGPA` / `_TSURPHU` - is byte-for-byte the upstream file.
   * Tradition type validation. `_const()` raises `TypeError` for anything but the
     two `TibetanTradition` members; upstream silently answered as Tsurphu for an
     unrecognised value.
+  * Plain `date` validation. `_check_date()` refuses `datetime` and non-`date` values
+    with `TypeError` in `gregorian_to_tibetan()`, so time-of-day never enters the core.
+  * Month-endpoint pruning. `tibetan_calendar_for_year()` skips months whose endpoints
+    cannot overlap `western_year` before calling `_build_month()`; the returned months
+    and days are identical.
 
-The measured price of the memoization and the details of the other two changes
+The measured price of the memoization and the details of the other four changes
 are recorded in the project's development notes, which are not part of this
 distribution. MIT permits use and modification with attribution; this file and
 the header of the vendored file are where the modifications are recorded.
