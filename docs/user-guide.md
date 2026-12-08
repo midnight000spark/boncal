@@ -16,8 +16,8 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.1"
-.venv/bin/python -m boncal --version          # boncal 1.0.1
+.venv/bin/python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.1.0"
+.venv/bin/python -m boncal --version          # boncal 1.1.0
 ```
 
 The tagged source and wheel are distributed through GitHub, not PyPI. See the
@@ -119,6 +119,26 @@ print(cal.to_gregorian(first), cal.to_gregorian(second))
 19 True 2023-01-10
 19 False 2023-01-11
 2023-01-10 2023-01-11
+```
+
+To look up the civil date(s) directly from a Tibetan label without building a `TibetanDate`,
+use `find_gregorian(year, month, day, *, leap_month=False)` — it returns a tuple of `0`, `1`,
+or `2` dates:
+
+```python
+from boncal import Calendar
+
+cal = Calendar()
+print("normal:", cal.find_gregorian(2026, 1, 1))
+print("skipped:", cal.find_gregorian(2026, 1, 7))
+print("duplicated:", cal.find_gregorian(2022, 11, 19))
+print("leap month 2024-6-1:", cal.find_gregorian(2024, 6, 1, leap_month=True))
+```
+```console
+normal: (datetime.date(2026, 2, 18),)
+skipped: ()
+duplicated: (datetime.date(2023, 1, 10), datetime.date(2023, 1, 11))
+leap month 2024-6-1: (datetime.date(2024, 7, 6),)
 ```
 
 ## 3. The "year → table" scenario
@@ -231,6 +251,31 @@ for monthly in day.monthly:
 бонский год: 2026 | лосар: False
   годовой цикл: Хорда-лосар [CONFIRMED]
   1-й день: очищение жадности и привязанности; щедрость [CONFIRMED]
+```
+
+For a whole range (or only the observance days inside it), use `BonCalendar.days()`, or the
+`--losar` / `--month` / `--year` modes of the CLI:
+
+```python
+from datetime import date
+from boncal import BonCalendar
+
+bon = BonCalendar()
+obs = bon.days(date(2026, 1, 18), date(2026, 1, 21), observances_only=True)
+for d in obs:
+    tags = [a.title for a in d.annual] + [f"{m.lunar_day}-й день" for m in d.monthly]
+    print(d.gregorian, f"Хор {d.horda.month}/{d.horda.day}", "|", "; ".join(tags))
+```
+```console
+2026-01-18 Хор 11/30 | 30-й день
+2026-01-19 Хор 12/1 | новолуние Чжанчжун-лосара, сходина общины; 1-й день
+2026-01-21 Хор 12/3 | паринирвана Мугьял Шенсе Норбу Вангьяла Ринпоче
+```
+
+```console
+$ python -m boncal --losar 2027
+2027-01-08 · phugpa · Чжанчжун-лосар (бонский год 2027)
+  Хор-позиция: год 2026, месяц 12, день 1
 ```
 
 The annual cycle of practices is defined by a **position in the month**, not by a Gregorian date:

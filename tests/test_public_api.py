@@ -30,11 +30,11 @@ PUBLIC = {
     "bon", "__version__",
 }
 
-#: The frozen public surface. Exactly one name was unfrozen (2026-10-05). It is a
-#: *method on the façade*, not a module-level export - and the absence of a top-level name is
-#: part of the contract: a "helpful" module-level alias would be a public surface nobody
-#: approved. So the list below is deliberately the whole of what the freeze let through.
-UNFROZEN_FACADE_METHODS = ("attested_range",)
+#: Methods explicitly added on the façades (`Calendar.attested_range`,
+#: `Calendar.find_gregorian`, `BonCalendar.days`) must stay façade methods and never
+#: leak as top-level package exports in `boncal.__all__`.
+UNFROZEN_CALENDAR_METHODS = ("attested_range", "find_gregorian")
+UNFROZEN_BON_METHODS = ("days",)
 
 
 def test___all___is_the_contract_and_nothing_else() -> None:
@@ -58,12 +58,14 @@ def test_bon_facade_is_the_same_object_as_the_module_class() -> None:
 
 
 def test_the_unfrozen_name_is_a_facade_method_and_not_a_new_module_export() -> None:
-    """D-9 разморозил один метод. Верхнего уровня он не трогал - и это тоже контракт."""
-    for name in UNFROZEN_FACADE_METHODS:
-        assert callable(getattr(boncal.Calendar, name)), f"{name} не метод Calendar"
-        assert not hasattr(boncal, name), (
-            f"{name} появился на верхнем уровне пакета: §2 разморожена ровно на метод "
-            "Calendar (D-9), а имя уровня пакета - это новая публичная поверхность")
+    """Façade methods must live on Calendar/BonCalendar and never leak to package top level."""
+    for name in UNFROZEN_CALENDAR_METHODS:
+        assert callable(getattr(boncal.Calendar, name)), f"{name} is not a Calendar method"
+        assert not hasattr(boncal, name), f"{name} leaked to package top level"
+        assert name not in boncal.__all__
+    for name in UNFROZEN_BON_METHODS:
+        assert callable(getattr(boncal.BonCalendar, name)), f"{name} is not a BonCalendar method"
+        assert not hasattr(boncal, name), f"{name} leaked to package top level"
         assert name not in boncal.__all__
 
 

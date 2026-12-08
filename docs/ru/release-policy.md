@@ -13,7 +13,7 @@
 Проверить установленную сборку:
 
 ```bash
-python -m boncal --version     # boncal 1.0.1
+python -m boncal --version     # boncal 1.1.0
 ```
 
 ## 2. Ступени

@@ -11,7 +11,7 @@
 
 ```python
 import boncal
-boncal.__version__            # '1.0.1'
+boncal.__version__            # '1.1.0'
 boncal.__all__                # список ниже
 ```
 
@@ -20,7 +20,8 @@ boncal.__all__                # список ниже
 `TibetanYear`, `gregorian_to_tibetan`, `tibetan_calendar_for_year`, `tibetan_to_gregorian`,
 `__version__`.
 
-Командная строка: `python -m boncal ГГГГ-ММ-ДД` и консольный скрипт `boncal` (флаги
+Командная строка: `python -m boncal ГГГГ-ММ-ДД` (либо `--losar ГГГГ`, `--month ГГГГ-ММ`,
+`--year ГГГГ`) и консольный скрипт `boncal` (флаги `--observances-only`,
 `--tradition {phugpa,tsurphu}`, `--shen`, `--json`, `--version`).
 
 ## 2. Ядро
@@ -76,9 +77,10 @@ Calendar(tradition: TibetanTradition = TibetanTradition.PHUGPA)
 |---|---|
 | `from_gregorian(g: date) -> TibetanDate` | дата → день; никогда не пропущенный |
 | `to_gregorian(t: TibetanDate) -> date` | день → дата; `ValueError`, если ярлыка нет или день пропущен |
+| `find_gregorian(year: int, month: int, day: int, *, leap_month: bool = False) -> tuple[date, ...]` | ярлык → 0 (пропущен), 1 (обычный) или 2 (удвоенный) гражданские даты; `ValueError` при несуществующем вставном месяце или выходе за границы; `TypeError` на не-`int`/`bool` |
 | `month(year: int, month: int, leap: bool = False) -> TibetanMonth` | месяц с пропусками и удвоениями |
 | `year_calendar(western_year: int) -> TibetanYear` | все месяцы вокруг года (число **переменно**: 13 для 2026, 14 для 2024); годы `3…9997`, иначе `ValueError` |
-| `attested_range() -> list[int]` | годы с внешней сверкой (§4) |
+| `attested_range() -> list[int]` | годы с внешней сверкой (§5) |
 | `tradition` | свойство: чтение и запись; запись сбрасывает кэш, значение проверяется |
 | `built_years` | годы, уже построенные этим экземпляром (кэш экземпляра) |
 
@@ -102,19 +104,22 @@ tibetan_calendar_for_year(western_year: int, tradition=TibetanTradition.PHUGPA) 
 ```python
 BonCalendar(
     config: BonConfig | None = None,
-    tradition: TibetanTradition = TibetanTradition.PHUGPA,
+    tradition: TibetanTradition | None = None,
     calendar: Calendar | None = None,
 )
 ```
 
-`None` выбирает `BON_DEFAULT`. Если передан `calendar`, используется его вычислительная
-традиция, а не аргумент `tradition`. Результат разрешённого вызова `shen_month()` —
+`None` выбирает `BON_DEFAULT` для `config` и `TibetanTradition.PHUGPA` для `tradition`, если
+`calendar` не передан. Если передан `calendar`, используется его традиция; передача `calendar`
+вместе с конфликтующим явным `tradition` поднимает `ValueError`, а значение не из
+`TibetanTradition` — `TypeError`. Результат разрешённого вызова `shen_month()` —
 обычный `int`, без встроенного статуса: `bon.SHEN_NUMBERING_STATUS` доступен отдельно.
 При отображении результата вызывающий код должен сохранять пометку гипотезы.
 
 | член | контракт |
 |---|---|
 | `day(g: date) -> BonDay` | бонский день поверх ответов ядра |
+| `days(start: date, end: date, *, observances_only: bool = False) -> tuple[BonDay, ...]` | включительный диапазон `[start, end]`, опционально только особые дни (`is_losar`, `monthly`, `annual`); отказ на дне без метки и `start > end` (`ValueError`) или `datetime` (`TypeError`) |
 | `losar(bon_year_number: int) -> date` | первый календарный день бонского года |
 | `published_losar_dates() -> Mapping[int, date]` | опубликованные даты Нового года |
 | `shen_month(horda_month: int, *, accept_unconfirmed: bool = False) -> int` | нумерация Shen; без opt-in — `UnconfirmedRuleError` |
@@ -157,7 +162,7 @@ snapshot-неизменяемость потребовала бы копиров
 
 | ситуация | ответ |
 |---|---|
-| нет ярлыка в календаре / день пропущен | `ValueError` |
+| нет ярлыка в календаре / пропущенный лунный день в `to_gregorian()` (`find_gregorian()` возвращает `()`) | `ValueError` |
 | год вне `3…9997` | `ValueError` с названным диапазоном |
 | неподтверждённое правило без opt-in | `UnconfirmedRuleError` |
 | неверный тип традиции | `TypeError` |
