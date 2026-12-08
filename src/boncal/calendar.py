@@ -49,6 +49,13 @@ def _day_key(td: TibetanDate) -> DayKey:
     return (td.year, td.month, td.day, td.is_leap_month, td.is_leap_day)
 
 
+def _check_int(value: object, name: str) -> int:
+    """Accept plain int only; refuse bool, float and other types with TypeError."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an int (not {type(value).__name__}): {value!r}")
+    return value
+
+
 def _check_tradition(value: TibetanTradition) -> TibetanTradition:
     """Refuse anything but the two members, at the boundary (K-07/K-05)."""
     if value is not TibetanTradition.PHUGPA and value is not TibetanTradition.TSURPHU:
@@ -222,3 +229,41 @@ class Calendar:
             if found is not None:
                 return found
         raise ValueError(f"no Tibetan month {year}-{month} (leap={leap})")
+
+    def find_gregorian(
+        self,
+        year: int,
+        month: int,
+        day: int,
+        *,
+        leap_month: bool = False,
+    ) -> tuple[date, ...]:
+        """Gregorian date(s) matching a Tibetan label: 0 (skipped), 1 (normal) or 2 (duplicated).
+
+        Unlike :meth:`to_gregorian`, callers pass the label directly without constructing a
+        dummy :class:`TibetanDate`. Raises ``TypeError`` on non-``int`` coordinates (including
+        ``bool``) or non-``bool`` ``leap_month``; raises ``ValueError`` when ``year`` is outside
+        ``3..9997``, ``month`` is outside ``1..12``, ``day`` is outside ``1..30``, or the
+        requested ``(year, month, leap_month)`` does not exist within the indexed ``3..9997``
+        calendar range.
+        """
+        _check_int(year, "year")
+        _check_int(month, "month")
+        _check_int(day, "day")
+        if not isinstance(leap_month, bool):
+            raise TypeError(f"leap_month must be a bool, got {leap_month!r}")
+        if not MIN_GREGORIAN_YEAR <= year <= MAX_GREGORIAN_YEAR:
+            raise ValueError(
+                f"год {year} вне диапазона boncal: "
+                f"{MIN_GREGORIAN_YEAR}..{MAX_GREGORIAN_YEAR}"
+            )
+        if not 1 <= month <= 12:
+            raise ValueError(f"month must be 1..12, got {month!r}")
+        if not 1 <= day <= 30:
+            raise ValueError(f"day must be 1..30, got {day!r}")
+        tm = self.month(year, month, leap=leap_month)
+        return tuple(
+            td.gregorian
+            for td in tm.days
+            if td.day == day and not td.is_skipped and td.gregorian is not None
+        )

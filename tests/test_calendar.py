@@ -458,3 +458,57 @@ def test_boundary_month_queries_do_not_probe_outside_supported_years() -> None:
     # Miss on the upper edge must NOT probe year 9998 (would raise "год 9998 вне диапазона").
     with pytest.raises(ValueError, match="no Tibetan month 9997-12"):
         cal.month(9997, 12)
+
+
+def test_find_gregorian_returns_zero_one_or_two_dates() -> None:
+    """find_gregorian returns () for skipped, (d,) for normal, (d1, d2) for duplicated."""
+    cal = Calendar()
+    assert cal.find_gregorian(2026, 1, 1) == (date(2026, 2, 18),)
+    assert cal.find_gregorian(2026, 1, 7) == ()  # skipped lunar day 7
+    assert cal.find_gregorian(2022, 11, 19) == (date(2023, 1, 10), date(2023, 1, 11))
+    # Leap month 6 of 2024 vs regular month 6 of 2024 (Phugpa), and 2024 leap month 12 (Tsurphu)
+    leap_d = cal.find_gregorian(2024, 6, 1, leap_month=True)
+    reg_d = cal.find_gregorian(2024, 6, 1, leap_month=False)
+    assert len(leap_d) == 1 and len(reg_d) == 1 and leap_d[0] < reg_d[0]
+    assert leap_d == (date(2024, 7, 6),)
+    ts = Calendar(TibetanTradition.TSURPHU)
+    ts_leap = ts.find_gregorian(2024, 12, 1, leap_month=True)
+    ts_reg = ts.find_gregorian(2024, 12, 1, leap_month=False)
+    assert len(ts_leap) == 1 and len(ts_reg) == 1 and ts_leap[0] < ts_reg[0]
+    # Boundary years 3 and 9997 work without probing outside 3..9997
+    assert len(cal.find_gregorian(3, 12, 15)) >= 1
+    assert len(cal.find_gregorian(9997, 1, 15)) >= 1
+
+
+def test_find_gregorian_validates_types_bounds_and_missing_leap_month() -> None:
+    cal = Calendar()
+    with pytest.raises(ValueError, match="no Tibetan month 2026-1"):
+        cal.find_gregorian(2026, 1, 1, leap_month=True)
+    # Boundary misses must NOT probe years 2 or 9998
+    with pytest.raises(ValueError, match="no Tibetan month 3-1"):
+        cal.find_gregorian(3, 1, 1, leap_month=True)
+    with pytest.raises(ValueError, match="no Tibetan month 9997-12"):
+        cal.find_gregorian(9997, 12, 15)
+    for bad_year in (2, 9998):
+        with pytest.raises(ValueError, match="3\\.\\.9997"):
+            cal.find_gregorian(bad_year, 1, 1)
+    for bad_month in (0, 13):
+        with pytest.raises(ValueError, match="1\\.\\.12"):
+            cal.find_gregorian(2026, bad_month, 1)
+    for bad_day in (0, 31):
+        with pytest.raises(ValueError, match="1\\.\\.30"):
+            cal.find_gregorian(2026, 1, bad_day)
+    with pytest.raises(TypeError, match="must be an int"):
+        cal.find_gregorian(True, 1, 1)
+    with pytest.raises(TypeError, match="must be an int"):
+        cal.find_gregorian(2026, 1.0, 1)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="must be an int"):
+        cal.find_gregorian(2026, 1, False)
+    with pytest.raises(TypeError, match="must be an int"):
+        cal.find_gregorian(None, 1, 1)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="must be an int"):
+        cal.find_gregorian("2026", 1, 1)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="leap_month"):
+        cal.find_gregorian(2026, 1, 1, leap_month=1)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        cal.find_gregorian(2026, 1, 1, False)  # type: ignore[call-arg]

@@ -24,7 +24,7 @@ deliberately refuses to guess are separated throughout the documentation.
 - MIT license; includes attributed code derived from
   [dorjeduck/tibcal](https://github.com/dorjeduck/tibcal) — see `NOTICE`
 
-> **Version 1.0.1.** Distributed through this repository and
+> **Version 1.1.0.** Distributed through this repository and
 > [GitHub Releases](https://github.com/midnight000spark/boncal/releases), **not PyPI**.
 > Stability refers to the documented API, not to historical certification of every Bön rule.
 > See the [release policy](./docs/release-policy.md).
@@ -36,13 +36,13 @@ Install the tagged source into a virtual environment (requires Git):
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.1"
-python -m boncal --version                  # boncal 1.0.1
+python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.1.0"
+python -m boncal --version                  # boncal 1.1.0
 ```
 
 On Windows, activate with `.venv\Scripts\Activate.ps1` in PowerShell instead.
 Alternatively, download the wheel from the release and run
-`python -m pip install /path/to/boncal-1.0.1-py3-none-any.whl`.
+`python -m pip install /path/to/boncal-1.1.0-py3-none-any.whl`.
 For an editable checkout and development tools, see [Contributing](CONTRIBUTING.md).
 
 ## Quick start
@@ -52,9 +52,11 @@ For an editable checkout and development tools, see [Contributing](CONTRIBUTING.
 ```bash
 python -m boncal 2026-02-18
 python -m boncal --tradition tsurphu --json 2026-02-18
+python -m boncal --losar 2027
+python -m boncal --month 2026-01 --observances-only
 ```
 
-Always pass an explicit civil date. Human-readable output and observance descriptions are
+Always pass an explicit civil date, month, or year (never implicit "today"). Human-readable output and observance descriptions are
 currently in Russian; `--json` uses English field names but retains the original text values.
 
 ### Gregorian date → Tibetan lunar date

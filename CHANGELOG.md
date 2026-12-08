@@ -7,6 +7,30 @@
 > The `0.x` sections record internal builds that predate the public repository; none of them is a
 > published release.
 
+## 1.1.0 — 2026-12-08
+
+Minor release adding direct reverse Tibetan-date lookup, Bön date-range queries, and multi-mode
+CLI queries (`--losar`, `--month`, `--year`, `--observances-only`). Fully backward compatible with
+`1.0.x`: the top-level export surface (`boncal.__all__`), Phugpa/Tsurphu date conversions,
+canonical mathematical core (`_true_jdn`), and explicit Shen opt-in policy are unchanged.
+
+- **Version.** `1.0.1` → `1.1.0`.
+- **Reverse lookup (`Calendar.find_gregorian`).** `Calendar.find_gregorian(year, month, day, *,
+  leap_month=False)` returns a `tuple[date, ...]` of 0 (skipped), 1 (ordinary), or 2 (duplicated,
+  chronological order) Gregorian dates without constructing a dummy `TibetanDate`; validates plain
+  `int`/`bool` types (`TypeError`), supported ranges, and missing leap months (`ValueError`).
+- **Bön range queries (`BonCalendar.days`).** `BonCalendar.days(start, end, *,
+  observances_only=False)` returns a `tuple[BonDay, ...]` across the inclusive range `[start, end]`,
+  optionally filtering to days carrying `is_losar`, monthly observances, or annual-cycle entries,
+  while remaining strictly fail-closed on unmapped seam dates (`ValueError`).
+- **Practical CLI modes.** Added mutually exclusive `--losar YYYY`, `--month YYYY-MM`, and
+  `--year YYYY` modes plus `--observances-only` (valid with `--month` and `--year`), supporting
+  `--tradition`, `--shen`, and `--json` while preserving the single-date `boncal YYYY-MM-DD`
+  interface and explicit Shen opt-in gate.
+- **Validation & docs polish.** `BonConfig` now raises `TypeError` on non-mapping
+  `month_animal_first`, `bon.year_name()` enforces plain `int`, docstrings document
+  `year_start_horda_month == 1`, and EN/RU `api.md` match the `BonCalendar` constructor contract.
+
 ## 1.0.1 — 2026-12-08
 
 Patch release addressing boundary-year bugs, strict input contracts, CLI error handling,
@@ -30,7 +54,7 @@ validation is tightened and anachronistic/typo entries in Bön observance data a
 - **Attestation fallback.** An empty comparison-artifacts directory now falls back to the packaged
   manifest (or raises `FileNotFoundError`) instead of returning `[]`.
 - **Performance.** `BonCalendar.day` no longer triggers a three-year Losar build outside the
-  year-opening month and caches `losar()` per `(tradition, bon_year)` without scanning private
+  year-opening month and caches `losar()` per `(tradition, year_start_horda_month, bon_year)` without scanning private
   caches. `tibetan_calendar_for_year` prunes non-overlapping months by their endpoints before
   building full months, producing identical output.
 - **Bön data & documentation.** Clarified in `bon.py` module documentation that the Bön layer

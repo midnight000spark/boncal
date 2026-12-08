@@ -27,15 +27,14 @@ from datetime import date
 from enum import Enum
 from types import MappingProxyType
 
-from .calendar import MAX_GREGORIAN_YEAR, MIN_GREGORIAN_YEAR, Calendar, _check_tradition
+from .calendar import (
+    MAX_GREGORIAN_YEAR,
+    MIN_GREGORIAN_YEAR,
+    Calendar,
+    _check_int,
+    _check_tradition,
+)
 from .engine import TibetanDate, TibetanTradition, _check_date
-
-
-def _check_int(value: object, name: str) -> int:
-    """Accept plain int only; refuse bool, float and other types with TypeError."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f"{name} must be an int (not {type(value).__name__}): {value!r}")
-    return value
 
 
 class RuleStatus(Enum):
@@ -104,7 +103,9 @@ def zhang_zhung_losar(bon_year_number: int,
                       calendar: Calendar | None = None,
                       config: BonConfig | None = None) -> date:
     """The Bön New Year (Zhang Zhung Losar) of a Bön year: the first *calendar*
-    day of Horda month 12 of the previous Horda year label.
+    day of Horda month ``year_start_horda_month`` (12 by default, labelled with the
+    previous Horda year; when ``year_start_horda_month == 1`` no ``-1`` shift is
+    applied and the Horda year label equals ``bon_year_number``).
 
     Not «the 1st lunar day of month 12» blindly: a lunar day can be skipped, and
     in 2021 exactly that happens - month 12 opens with lunar day 2, which is why
@@ -260,9 +261,9 @@ def bon_year(g: date, calendar: Calendar | None = None,
     which the Phugpa engine labels with the *previous* year. The general rule is
     therefore «the label year, plus one once the start month has been reached»:
     for the default month 12 that is exactly «month 12 -> next»; for an alternative
-    start ``S`` it is «month >= S -> next», which keeps the sequence monotone
-    between two consecutive Losars (audit 01.11, B-01 -- the old ``month == S``
-    test made month 12 fall back and the year number go *down*).
+    start ``S`` in ``2..12`` it is «month >= S -> next», which keeps the sequence
+    monotone between two consecutive Losars (whereas ``S == 1`` aligns directly with
+    the Horda year label without a ``+1`` shift).
     Verified against :data:`PUBLISHED_ZZ_LOSAR_DATES`.
     """
     _check_date(g)
@@ -641,6 +642,7 @@ year names here (R24).
 
 def year_name(bon_year_number: int) -> YearName | None:
     """Published Bön year name, or ``None`` when no source states it."""
+    _check_int(bon_year_number, "bon_year_number")
     return BON_YEAR_NAMES.get(bon_year_number)
 
 
@@ -678,6 +680,9 @@ class BonConfig:
             )
         if self.shen_shift is not None:
             _check_int(self.shen_shift, "shen_shift")
+        if not isinstance(self.month_animal_first, Mapping):
+            kind = type(self.month_animal_first).__name__
+            raise TypeError(f"month_animal_first must be a mapping, got {kind}")
         if not self.month_animal_first or "bon" not in self.month_animal_first:
             raise ValueError("month_animal_first must be a non-empty mapping containing 'bon'")
         for key, anchor in self.month_animal_first.items():
@@ -771,6 +776,41 @@ class BonCalendar:
             annual=tuple(a for a in ANNUAL_CYCLE
                          if _annual_on(a, td, is_losar, g.year)),
         )
+
+    def days(
+        self,
+        start: date,
+        end: date,
+        *,
+        observances_only: bool = False,
+    ) -> tuple[BonDay, ...]:
+        """Bön days over the inclusive Gregorian range ``[start, end]``.
+
+        When ``observances_only=True``, returns only days carrying ``is_losar``,
+        monthly observances or annual-cycle entries. Refuses ``datetime`` with
+        ``TypeError``, inverted bounds (``start > end``) or out-of-range years with
+        ``ValueError``, and propagates fail-closed unmapped-day ``ValueError``.
+        """
+        _check_date(start)
+        _check_date(end)
+        if not isinstance(observances_only, bool):
+            raise TypeError(f"observances_only must be a bool, got {observances_only!r}")
+        if start > end:
+            raise ValueError(
+                f"start date {start.isoformat()} is after end date {end.isoformat()}"
+            )
+        if start.year < MIN_GREGORIAN_YEAR or end.year > MAX_GREGORIAN_YEAR:
+            bad = start.year if start.year < MIN_GREGORIAN_YEAR else end.year
+            raise ValueError(
+                f"год {bad} вне диапазона boncal: "
+                f"{MIN_GREGORIAN_YEAR}..{MAX_GREGORIAN_YEAR}"
+            )
+        result: list[BonDay] = []
+        for ordinal in range(start.toordinal(), end.toordinal() + 1):
+            entry = self.day(date.fromordinal(ordinal))
+            if not observances_only or entry.is_losar or entry.monthly or entry.annual:
+                result.append(entry)
+        return tuple(result)
 
     def losar(self, bon_year_number: int) -> date:
         _check_int(bon_year_number, "bon_year_number")

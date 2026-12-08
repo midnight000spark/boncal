@@ -31,11 +31,8 @@ from .engine import (
     tibetan_to_gregorian,
 )
 
-#: D-4 (PATCH 1.0.0 -> 1.0.1, волна 51): исправления границ 3..9997, CLI stderr/отказы,
-#: строгая валидация datetime и bon.py, ускорение BonCalendar.day() и отсечение лишних
-#: месяцев в tibetan_calendar_for_year(). Публичный API (§2) и математика _true_jdn неизменны.
-#: Версия живёт здесь и больше нигде.
-__version__ = "1.0.1"
+#: Single source of truth for the package version (read dynamically by pyproject.toml).
+__version__ = "1.1.0"
 
 
 __all__ = [

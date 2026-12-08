@@ -16,7 +16,7 @@
 алгоритмов всех календарей Бон. Подробности —
 [модель календаря](./docs/ru/calendar-model.md).
 
-> **Версия 1.0.1.** Распространение — через этот репозиторий и
+> **Версия 1.1.0.** Распространение — через этот репозиторий и
 > [GitHub Releases](https://github.com/midnight000spark/boncal/releases), **не PyPI**.
 > Стабильность относится к документированному API, а не к историческому подтверждению
 > каждого бонского правила. Это русский перевод; канон — [английский README](README.md).
@@ -28,24 +28,29 @@
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.1"
-python -m boncal --version                     # boncal 1.0.1
+python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.1.0"
+python -m boncal --version                     # boncal 1.1.0
 ```
 
 В Windows вместо `source` используйте `.venv\Scripts\Activate.ps1` в PowerShell.
 Можно также скачать wheel из релиза и установить его:
 
 ```bash
-python -m pip install /путь/к/boncal-1.0.1-py3-none-any.whl
+python -m pip install /путь/к/boncal-1.1.0-py3-none-any.whl
 ```
 
 Подготовка рабочего checkout — в [CONTRIBUTING](CONTRIBUTING.md).
 
 ## Быстрый старт
 
-День — из командной строки (`--json` отдаёт те же поля машине, `--tradition tsurphu` меняет
-вычислительную линию). Дату надо передавать явно: «сегодня» означало бы зависимость от локальной
-зоны, а времени суток в этом расчёте нет нигде.
+День, месяц, год или Чжанчжун-лосар — из командной строки (`--json` отдаёт те же поля машине,
+`--tradition tsurphu` меняет вычислительную линию). Дату, месяц или год надо передавать явно:
+«сегодня» означало бы зависимость от локальной зоны, а времени суток в этом расчёте нет нигде.
+
+```bash
+python -m boncal --losar 2027
+python -m boncal --month 2026-01 --observances-only
+```
 
 ```console
 $ python -m boncal 2026-02-18

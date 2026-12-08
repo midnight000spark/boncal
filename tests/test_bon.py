@@ -92,7 +92,7 @@ def test_shen_numbering_is_inaccessible_without_opt_in() -> None:
     assert shen_month(12, accept_unconfirmed=True) == 1     # the wrap
 
 
-def test_q7_collision_is_visible_in_the_data() -> None:
+def test_leap_month_shen_collision_is_visible_in_the_data() -> None:
     """A doubled Horda month 2 makes two different months 'Shen 3'. Nobody may
     'fix' this silently - it is an open research question and needs a source."""
     cal = Calendar(TibetanTradition.PHUGPA)
@@ -486,6 +486,8 @@ def test_bon_validation_refuses_invalid_config_and_arguments() -> None:
         BonConfig(month_animal_first={"phugpa": 11, "bon": 0})
     with pytest.raises(ValueError, match="month_animal_first"):
         BonConfig(month_animal_first={})
+    with pytest.raises(TypeError, match="mapping"):
+        BonConfig(month_animal_first=["bon"])  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="tradition"):
         month_naming_status("garbage")
     with pytest.raises(ValueError, match="tradition"):
@@ -517,6 +519,8 @@ def test_bon_int_functions_refuse_bool_and_float_consistently() -> None:
             annual_cycle(bad)  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="must be an int"):
             anniversary(bad)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="must be an int"):
+            year_name(bad)  # type: ignore[arg-type]
 
 
 def test_bon_functions_refuse_datetime_inputs() -> None:
@@ -540,3 +544,40 @@ def test_menri_trizin_33_parinirvana_starts_in_2018() -> None:
     m7_2018 = cal._cal.month(2018, 7)  # noqa: SLF001
     d24_2018 = next(td.gregorian for td in m7_2018.days if td.day == 24 and td.gregorian)
     assert has_menri(d24_2018), "first anniversary in 2018 missing"
+
+
+def test_bon_calendar_days_range_and_observances_filter() -> None:
+    bc = BonCalendar()
+    jan = bc.days(date(2026, 1, 1), date(2026, 1, 31))
+    assert isinstance(jan, tuple) and len(jan) == 31
+    assert jan[0].gregorian == date(2026, 1, 1) and jan[-1].gregorian == date(2026, 1, 31)
+    assert jan[18] == bc.day(date(2026, 1, 19)) and jan[18].is_losar
+    # Single-day range works
+    one = bc.days(date(2026, 1, 19), date(2026, 1, 19))
+    assert one == (bc.day(date(2026, 1, 19)),)
+    # observances_only keeps only days with is_losar, monthly or annual
+    obs = bc.days(date(2026, 1, 1), date(2026, 1, 31), observances_only=True)
+    assert 0 < len(obs) < 31
+    assert all(d.is_losar or d.monthly or d.annual for d in obs)
+    assert any(d.gregorian == date(2026, 1, 19) and d.is_losar for d in obs)
+    expected = tuple(d for d in jan if d.is_losar or d.monthly or d.annual)
+    assert obs == expected
+
+
+def test_bon_calendar_days_validation_and_fail_closed_gap() -> None:
+    bc = BonCalendar()
+    dt = datetime(2026, 1, 19, 12, 0, tzinfo=timezone.utc)
+    with pytest.raises(TypeError, match="datetime"):
+        bc.days(dt, date(2026, 1, 20))
+    with pytest.raises(TypeError, match="datetime"):
+        bc.days(date(2026, 1, 18), dt)
+    with pytest.raises(TypeError, match="observances_only"):
+        bc.days(date(2026, 1, 18), date(2026, 1, 19), observances_only=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="after end date"):
+        bc.days(date(2026, 1, 20), date(2026, 1, 19))
+    with pytest.raises(ValueError, match="3\\.\\.9997"):
+        bc.days(date(2, 12, 30), date(3, 1, 2))
+    # Fail-closed on unmapped Tsurphu seam day (1769-12-28)
+    bc_ts = BonCalendar(tradition=TibetanTradition.TSURPHU)
+    with pytest.raises(ValueError, match="1769-12-28"):
+        bc_ts.days(date(1769, 12, 27), date(1769, 12, 29))

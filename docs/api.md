@@ -11,7 +11,7 @@
 
 ```python
 import boncal
-boncal.__version__            # '1.0.1'
+boncal.__version__            # '1.1.0'
 boncal.__all__                # the list below
 ```
 
@@ -20,7 +20,8 @@ boncal.__all__                # the list below
 `TibetanYear`, `gregorian_to_tibetan`, `tibetan_calendar_for_year`, `tibetan_to_gregorian`,
 `__version__`.
 
-Command line: `python -m boncal YYYY-MM-DD` and the console script `boncal` (flags
+Command line: `python -m boncal YYYY-MM-DD` (or `--losar YYYY`, `--month YYYY-MM`,
+`--year YYYY`) and the console script `boncal` (flags `--observances-only`,
 `--tradition {phugpa,tsurphu}`, `--shen`, `--json`, `--version`).
 
 ## 2. Core
@@ -76,9 +77,10 @@ Calendar(tradition: TibetanTradition = TibetanTradition.PHUGPA)
 |---|---|
 | `from_gregorian(g: date) -> TibetanDate` | date → day; never skipped |
 | `to_gregorian(t: TibetanDate) -> date` | day → date; `ValueError` if the label does not exist or the day is skipped |
+| `find_gregorian(year: int, month: int, day: int, *, leap_month: bool = False) -> tuple[date, ...]` | label → 0 (skipped), 1 (normal) or 2 (duplicated) civil dates; `ValueError` on missing leap month or out-of-range coordinates; `TypeError` on non-`int`/`bool` |
 | `month(year: int, month: int, leap: bool = False) -> TibetanMonth` | a month with its skips and duplications |
 | `year_calendar(western_year: int) -> TibetanYear` | every month around the year (a **variable** number: 13 for 2026, 14 for 2024); years `3…9997`, otherwise `ValueError` |
-| `attested_range() -> list[int]` | years with an external cross-check (§4) |
+| `attested_range() -> list[int]` | years with an external cross-check (§5) |
 | `tradition` | property: readable and writable; writing resets the cache, the value is validated |
 | `built_years` | years already built by this instance (the instance cache) |
 
@@ -102,17 +104,20 @@ need not be identical. Use `Calendar` for the documented high-level contract.
 ```python
 BonCalendar(
     config: BonConfig | None = None,
-    tradition: TibetanTradition = TibetanTradition.PHUGPA,
+    tradition: TibetanTradition | None = None,
     calendar: Calendar | None = None,
 )
 ```
 
-`None` selects `BON_DEFAULT`. If `calendar` is supplied, its computational tradition
-is used instead of the `tradition` argument.
+`None` selects `BON_DEFAULT` for `config` and `TibetanTradition.PHUGPA` for `tradition` when
+`calendar` is omitted. If `calendar` is supplied, its tradition is used; passing both `calendar`
+and a conflicting explicit `tradition` raises `ValueError`, and any non-`TibetanTradition` value
+raises `TypeError`.
 
 | member | contract |
 |---|---|
 | `day(g: date) -> BonDay` | the Bön day on top of the core's answers |
+| `days(start: date, end: date, *, observances_only: bool = False) -> tuple[BonDay, ...]` | inclusive range `[start, end]`, optionally filtered to observance days (`is_losar`, `monthly`, `annual`); fail-closed on unmapped dates and `start > end` (`ValueError`) or `datetime` (`TypeError`) |
 | `losar(bon_year_number: int) -> date` | the first calendar day of the Bön year |
 | `published_losar_dates() -> Mapping[int, date]` | the published New Year dates |
 | `shen_month(horda_month: int, *, accept_unconfirmed: bool = False) -> int` | Shen numbering; without opt-in — `UnconfirmedRuleError` |
@@ -159,7 +164,7 @@ Where "nothing" would read as a false statement, the API refuses instead of answ
 
 | situation | answer |
 |---|---|
-| no Tibetan label for a civil date / the requested lunar day is skipped | `ValueError` |
+| no Tibetan label for a civil date / skipped lunar day passed to `to_gregorian()` (`find_gregorian()` returns `()`) | `ValueError` |
 | year outside `3…9997` | `ValueError` naming the range |
 | unconfirmed rule without opt-in | `UnconfirmedRuleError` |
 | wrong tradition type | `TypeError` |
