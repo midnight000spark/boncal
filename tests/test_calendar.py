@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import FrozenInstanceError
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -430,3 +430,31 @@ def test_year_calendar_month_count_is_variable() -> None:
     months_2024 = cal.year_calendar(2024).months
     assert len(months_2024) == 14
     assert sum(1 for month in months_2024 if month.is_leap_month) == 1
+
+
+def test_from_gregorian_refuses_datetime() -> None:
+    """D-7: calendar API accepts plain date only, never datetime or non-dates."""
+    for bad in (
+        datetime(2026, 1, 19, 12, 0, tzinfo=timezone.utc),
+        datetime(2026, 1, 19, 12, 0),
+        None,
+        "2026-01-19",
+        2026,
+    ):
+        with pytest.raises(TypeError, match="datetime"):
+            Calendar().from_gregorian(bad)  # type: ignore[arg-type]
+
+
+def test_boundary_month_queries_do_not_probe_outside_supported_years() -> None:
+    """Boundary years 3 and 9997 must clip candidate lookups to 3..9997 on both edges."""
+    cal = Calendar()
+    assert cal.month(3, 12).number == 12
+    assert cal.month(9997, 1).number == 1
+    # Miss on the lower edge must NOT probe year 2 (would raise "год 2 вне диапазона").
+    with pytest.raises(ValueError, match="no Tibetan month 3-1"):
+        cal.month(3, 1, leap=True)
+    with pytest.raises(ValueError, match="not found"):
+        cal.to_gregorian(TibetanDate(3, 1, False, 31, False, False, None, 0))
+    # Miss on the upper edge must NOT probe year 9998 (would raise "год 9998 вне диапазона").
+    with pytest.raises(ValueError, match="no Tibetan month 9997-12"):
+        cal.month(9997, 12)

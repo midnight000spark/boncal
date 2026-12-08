@@ -16,8 +16,8 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.0"
-.venv/bin/python -m boncal --version          # boncal 1.0.0
+.venv/bin/python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.1"
+.venv/bin/python -m boncal --version          # boncal 1.0.1
 ```
 
 The tagged source and wheel are distributed through GitHub, not PyPI. See the

@@ -14,7 +14,7 @@ built artifact from the written one.
 To check an installed build:
 
 ```bash
-python -m boncal --version     # boncal 1.0.0
+python -m boncal --version     # boncal 1.0.1
 ```
 
 ## 2. The tiers

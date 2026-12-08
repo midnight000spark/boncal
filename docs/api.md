@@ -11,7 +11,7 @@
 
 ```python
 import boncal
-boncal.__version__            # '1.0.0'
+boncal.__version__            # '1.0.1'
 boncal.__all__                # the list below
 ```
 

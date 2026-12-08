@@ -1,6 +1,6 @@
 """Engine invariants and determinism."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -173,3 +173,37 @@ def test_the_leap_boundary_indices_are_visible_by_name(
         y, m = find(target)
         assert len(engine_module._month_instances(y, m, c)) == 1, \
             f"{tradition}: ix={target} вставной?"
+
+
+def test_gregorian_to_tibetan_refuses_datetime() -> None:
+    """D-7: low-level engine entry point refuses datetime and non-dates consistently."""
+    for bad in (
+        datetime(2026, 1, 19, 12, 0, tzinfo=timezone.utc),
+        datetime(2026, 1, 19, 12, 0),
+        None,
+        "2026-01-19",
+    ):
+        with pytest.raises(TypeError, match="datetime"):
+            gregorian_to_tibetan(bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("tradition", list(TibetanTradition))
+@pytest.mark.parametrize("year", [3, 1992, 2004, 2005, 2014, 2021, 2024, 2026, 2027, 9997])
+def test_pruned_year_calendar_matches_full_three_year_scan(
+    tradition: TibetanTradition, year: int,
+) -> None:
+    """Endpoint pruning in tibetan_calendar_for_year must match an unpruned scan exactly.
+
+    Covers boundary years (3, 9997), duplicated-day year seams (2004), and exact endpoint
+    equalities jdn_0 == year_end_jdn (2005) and jdn_30 == year_start_jdn (2014).
+    """
+    c = engine_module._const(tradition)
+    expected: list[engine_module.TibetanMonth] = []
+    for y in (year - 1, year, year + 1):
+        for m in range(1, 13):
+            for n, is_leap in engine_module._month_instances(y, m, c):
+                tm = engine_module._build_month(y, m, n, is_leap, c)
+                if any(td.gregorian is not None and td.gregorian.year == year for td in tm.days):
+                    expected.append(tm)
+    expected.sort(key=lambda tm: next(td.julian_day for td in tm.days if td.gregorian is not None))
+    assert tibetan_calendar_for_year(year, tradition).months == tuple(expected)

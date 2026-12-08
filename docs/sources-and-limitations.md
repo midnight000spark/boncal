@@ -65,6 +65,10 @@ civil midnight.
   and the library does not change its core to match external engines.
 - **Live cross-checking of divergences.** Every month where Henning's tables diverge from us was run
   through `caltib`: the overwhelming majority are "we and `caltib` against Henning".
+- **Annual observances in doubled (intercalary) months.** When a Horda month is doubled
+  (both a leap and a regular instance share the same month number), lunar-day annual
+  observances match both instances because no open Bön source states a general suppression rule.
+  Only the New Year record (`anchor="new_year"`) is restricted to the single year-opening day.
 - **Civil dates without a label.** The same seam convention can leave a civil date without a
   Tibetan label in the selected model. `Calendar.from_gregorian()` then raises
   `ValueError: no Tibetan calendar day maps to ...`; it does not substitute a neighbour.
@@ -110,8 +114,9 @@ Data from proprietary Bön applications (Shen Calendar, Gyalshen Bön Calendar) 
 source of rules; dumping their datasets into the repository is forbidden. External engines whose
 code is not vendored are wired in as an external process — neither their code, nor their binaries,
 nor their datasets end up in the tree. Exactly one component is vendored: the `dorjeduck/tibcal`
-core (MIT). It has three changes outside the canonical mathematical subset — memoization, immutable
-result types (`frozen` + `tuple`), and tradition-type validation; the canonical subset (the body of
+core (MIT). It has five changes outside the canonical mathematical subset — memoization, immutable
+result types (`frozen` + `tuple`), tradition-type validation, plain-`date` validation and
+month-endpoint pruning in `tibetan_calendar_for_year`; the canonical subset (the body of
 the calculation function, the tables and the constants) is byte-for-byte identical to the vendored
 upstream. Attribution of the changes is in [NOTICE](../NOTICE). The full list of components,
 versions, commits and licenses is there too.

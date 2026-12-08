@@ -1,9 +1,12 @@
 """Bön presentation layer: names, year start, observance days.
 
 This module holds *data*, never arithmetic: the day and month computations stay
-in :mod:`boncal.engine` (the Phugpa core, which Bön shares - Janson Appendix A.1
-quoting Berzin: "The Bon calendar is the same as the Phugpa"). What differs is
-how things are named and where the year starts.
+in :mod:`boncal.engine` (boncal's Bön layer is implemented as a preset over the
+Phugpa/Tsurphu core from Janson; whether every Yungdrung Bön calendar shares the
+Phugpa computational core is a secondary-source statement — Janson Appendix A.1
+quoting Berzin 1986 — not an independently attested historical fact; see the
+project's "Sources and limitations" documentation).
+What differs in this preset is how things are named and where the year starts.
 
 Epistemic hygiene:
 
@@ -24,8 +27,15 @@ from datetime import date
 from enum import Enum
 from types import MappingProxyType
 
-from .calendar import Calendar
-from .engine import TibetanDate, TibetanTradition
+from .calendar import MAX_GREGORIAN_YEAR, MIN_GREGORIAN_YEAR, Calendar, _check_tradition
+from .engine import TibetanDate, TibetanTradition, _check_date
+
+
+def _check_int(value: object, name: str) -> int:
+    """Accept plain int only; refuse bool, float and other types with TypeError."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an int (not {type(value).__name__}): {value!r}")
+    return value
 
 
 class RuleStatus(Enum):
@@ -102,21 +112,29 @@ def zhang_zhung_losar(bon_year_number: int,
     would point at a date that is still month 11. All entries of
     :data:`PUBLISHED_ZZ_LOSAR_DATES` reproduce under this wording.
     """
+    _check_int(bon_year_number, "bon_year_number")
     cal = calendar or Calendar(TibetanTradition.PHUGPA)
     cfg = config or BON_DEFAULT
-    label = bon_year_number - 1
-    for western in (label, label + 1, label + 2):
-        cal.year_calendar(western)
-    # Both instances of the label count: in 1992 the 12th month is doubled and the
-    # published New Year (05.01.1992) is the start of the FIRST instance - i.e. for
-    # the year-opening question, a doubled month begins the year. (This is the one
-    # part of the open question that published data does answer.)
-    starts = [min(td.gregorian for td in tm.days if td.gregorian)
-              for (y, number, _leap), tm in cal._months.items()  # noqa: SLF001
-              if y == label and number == cfg.year_start_horda_month
-              and any(td.gregorian for td in tm.days)]
+    start_month = cfg.year_start_horda_month
+    label = bon_year_number if start_month == 1 else bon_year_number - 1
+    if not MIN_GREGORIAN_YEAR <= label <= MAX_GREGORIAN_YEAR:
+        raise ValueError(
+            f"Bön year {bon_year_number} (Horda label {label}) outside supported range "
+            f"{MIN_GREGORIAN_YEAR}..{MAX_GREGORIAN_YEAR}"
+        )
+    starts: list[date] = []
+    for leap in (True, False):
+        try:
+            tm = cal.month(label, start_month, leap=leap)
+        except ValueError:
+            continue
+        days_with_date = [td.gregorian for td in tm.days if td.gregorian is not None]
+        if days_with_date:
+            starts.append(min(days_with_date))
     if not starts:
-        raise ValueError(f"no Horda month 12 found for Bön year {bon_year_number}")
+        raise ValueError(
+            f"no Horda month {start_month} found for Bön year {bon_year_number}"
+        )
     return min(starts)
 
 
@@ -166,10 +184,16 @@ def month_name(horda_month: int, tradition: str = "phugpa",
     12th); the Tibetan and Sanskrit names stay the Horda ones. The returned
     animal is only as good as :data:`MONTH_ANIMAL_FIRST` says it is.
     """
+    _check_int(horda_month, "horda_month")
     if not 1 <= horda_month <= 12:
         raise ValueError(f"horda_month must be 1..12, got {horda_month}")
     tibetan, sanskrit, _phugpa_animal = _PHUGPA_MONTHS[horda_month]
-    first = (config or BON_DEFAULT).month_animal_first[tradition]
+    anchors = (config or BON_DEFAULT).month_animal_first
+    if tradition not in anchors:
+        raise ValueError(
+            f"unknown month-naming tradition {tradition!r}; expected one of {sorted(anchors)}"
+        )
+    first = anchors[tradition]
     animal = _ANIMAL_SEQUENCE[(horda_month - first) % 12]
     return tibetan, sanskrit, animal
 
@@ -177,7 +201,13 @@ def month_name(horda_month: int, tradition: str = "phugpa",
 def month_naming_status(tradition: str) -> RuleStatus:
     """Phugpa naming is attested table-for-table; the Bön sequence is anchored at
     one month and extrapolated for the other eleven."""
-    return RuleStatus.CONFIRMED if tradition == "phugpa" else RuleStatus.HYPOTHESIS
+    if tradition == "phugpa":
+        return RuleStatus.CONFIRMED
+    if tradition == "bon":
+        return RuleStatus.HYPOTHESIS
+    raise ValueError(
+        f"unknown month-naming tradition {tradition!r}; expected 'phugpa' or 'bon'"
+    )
 
 
 # ---------- Shen month numbering: derived, opt-in ----------
@@ -208,12 +238,19 @@ def shen_month(horda_month: int, *, accept_unconfirmed: bool = False,
     if not accept_unconfirmed or cfg.shen_shift is None:
         raise UnconfirmedRuleError(
             f"shen_month is {SHEN_NUMBERING_STATUS.value}: {SHEN_NUMBERING_CAVEAT}")
+    _check_int(horda_month, "horda_month")
     if not 1 <= horda_month <= 12:
         raise ValueError(f"horda_month must be 1..12, got {horda_month}")
     return (horda_month - 1 + cfg.shen_shift) % 12 + 1
 
 
 # ---------- Bön year counting ----------
+
+def _bon_year_from_td(td: TibetanDate, cfg: BonConfig) -> int:
+    if cfg.year_start_horda_month == 1:
+        return td.year
+    return td.year + 1 if td.month >= cfg.year_start_horda_month else td.year
+
 
 def bon_year(g: date, calendar: Calendar | None = None,
              config: BonConfig | None = None) -> int:
@@ -228,10 +265,11 @@ def bon_year(g: date, calendar: Calendar | None = None,
     test made month 12 fall back and the year number go *down*).
     Verified against :data:`PUBLISHED_ZZ_LOSAR_DATES`.
     """
+    _check_date(g)
     cal = calendar or Calendar(TibetanTradition.PHUGPA)
     cfg = config or BON_DEFAULT
     td = cal.from_gregorian(g)
-    return td.year + 1 if td.month >= cfg.year_start_horda_month else td.year
+    return _bon_year_from_td(td, cfg)
 
 
 # ---------- observance days: two institutions, two sets ----------
@@ -280,7 +318,7 @@ OBSERVANCES: tuple[Observance, ...] = (
     Observance(1, "очищение жадности и привязанности; щедрость",
                "This is a good day to purify greed and attachment and engage in acts of "
                "generosity.", NINEWAYS),
-    Observance(8, "исправление нарушенных обет; одна из трёх сущностных мантр; "
+    Observance(8, "исправление нарушенных обетов; одна из трёх сущностных мантр; "
                   "один из четырёх главных дней",
                "This is a good day to purify broken vows and to recite one of the three essence "
                f"mantras of the Yungdrung Bön tradition. Also, because of its significance in "
@@ -303,7 +341,7 @@ OBSERVANCES: tuple[Observance, ...] = (
                NINEWAYS),
     Observance(29, "очищение кражи",
                "This is a good day to purify stealing during this or a previous life.", NINEWAYS),
-    Observance(30, "ганапуджи Ньямме Драбуб и Лхама Гёнпо; сила добродетели удваивается; "
+    Observance(30, "ганапуджи Ньямме Ладруб и Лхама Гёнпо; сила добродетели удваивается; "
                    "один из четырёх главных дней",
                "Nyamme Ladrub and Lama Gönpoi ganapujas are performed by Dialectic School and "
                "Meditation School students respectively.", FPYB_KEY),
@@ -316,6 +354,7 @@ so it is deliberately absent."""
 
 def observances(lunar_day: int) -> tuple[Observance, ...]:
     """Observances for a lunar day number (1..30); empty when there is none."""
+    _check_int(lunar_day, "lunar_day")
     if not 1 <= lunar_day <= 30:
         raise ValueError(f"lunar_day must be 1..30, got {lunar_day}")
     return tuple(o for o in OBSERVANCES if o.lunar_day == lunar_day)
@@ -377,6 +416,8 @@ ANNUAL_CYCLE: tuple[AnnualObservance, ...] = (
     AnnualObservance(12, (27, 28, 29), "праздник Шен Гутор",
                      "Great Festival of Shen Gutor.", FPYB_KEY),
     AnnualObservance(1, (1,), "Хорда-лосар", "Horda Losar Celebration.", FPYB_KEY),
+    # Исторический праздник основателя Менри (XIV–XV вв.); дата учреждения праздника в
+    # открытых источниках не зафиксирована, поэтому effective_from_year не выдумывается.
     AnnualObservance(1, (4, 5), "праздник Ньямме Шераб Гьялцена",
                      "Great Festival of Nyamme Sherab Gyaltsen.", FPYB_KEY),
     AnnualObservance(1, (8,), "Шен чам", "Shen Cham Dance.", FPYB_KEY),
@@ -400,12 +441,13 @@ ANNUAL_CYCLE: tuple[AnnualObservance, ...] = (
     AnnualObservance(4, (16,), "паринирвана Ёнзина Лопёна Тензина Намдака Ринпоче",
                      "Anniversary of the Parinirvana of Yongdzin Lopön Tenzin Namdak Rinpoche.",
                      FPYB_KEY, effective_from_year=2026),
-    # Издатель печатает годовщину, но ДАТЫ УХОДА в наших источниках нет - поэтому
-    # `effective_from_year` не выставлен, и это единственная годовщина, которая может
-    # печататься в годы до ухода. Открытый вопрос волны 47: нужен датированный источник.
+    # Уход 2017-09-14 (Хор-7/24 в 2017, подтверждено движком и двумя независимыми источниками:
+    # Nine Ways https://ravencypresswood.com/2022/09/17/5th-anniversary-of-the-parinirvana-of-h-h-the-33rd-menri-trizin-rinpoche/
+    # и YBMCS Menri https://ybmcs.org/biography-of-hh33rd-menri-trizin-rinpoche/);
+    # первая годовщина — 2018.
     AnnualObservance(7, (24,), "паринирвана 33-го Менри Тридзина Лунтока Тенпаин Ньимы",
                      "Anniversary of the Parinirvana of 33rd Menri Tridzin Lungtog Tenpai "
-                     "Nyima Rinpoche.", FPYB_KEY),
+                     "Nyima Rinpoche.", FPYB_KEY, effective_from_year=2018),
     AnnualObservance(7, (30,), "подготовка к исповеди и обновлению обетов",
                      "Preparing for Confession and Renewal of Vows.", FPYB_KEY),
     AnnualObservance(8, (1, 2, 3, 4, 5, 6, 7), "ритуал исповеди и обновления обетов",
@@ -443,6 +485,7 @@ def annual_cycle(horda_month: int | None = None) -> tuple[AnnualObservance, ...]
     """Annual positions, optionally filtered by Horda month number."""
     if horda_month is None:
         return ANNUAL_CYCLE
+    _check_int(horda_month, "horda_month")
     if not 1 <= horda_month <= 12:
         raise ValueError(f"horda_month must be 1..12, got {horda_month}")
     return tuple(a for a in ANNUAL_CYCLE if a.horda_month == horda_month)
@@ -542,8 +585,11 @@ def anniversary(western_year: int, count: str = "birth") -> int:
     Arithmetic over the published pairs above, not a rule of the tradition: no
     source states it as a formula, and all five published values reproduce it.
     """
-    base = {"birth": BON_BIRTH_YEAR_BC, "parinirvana": BON_PARINIRVANA_YEAR_BC}[count]
-    return base + western_year
+    _check_int(western_year, "western_year")
+    bases = {"birth": BON_BIRTH_YEAR_BC, "parinirvana": BON_PARINIRVANA_YEAR_BC}
+    if count not in bases:
+        raise ValueError(f"unknown anniversary count {count!r}; expected 'birth' or 'parinirvana'")
+    return bases[count] + western_year
 
 
 @dataclass(frozen=True)
@@ -624,6 +670,23 @@ class BonConfig:
         default_factory=lambda: MappingProxyType(DERIVED_ZZ_LOSAR_DATES))
     source: Source = START_SOURCE
 
+    def __post_init__(self) -> None:
+        _check_int(self.year_start_horda_month, "year_start_horda_month")
+        if not 1 <= self.year_start_horda_month <= 12:
+            raise ValueError(
+                f"year_start_horda_month must be 1..12, got {self.year_start_horda_month!r}"
+            )
+        if self.shen_shift is not None:
+            _check_int(self.shen_shift, "shen_shift")
+        if not self.month_animal_first or "bon" not in self.month_animal_first:
+            raise ValueError("month_animal_first must be a non-empty mapping containing 'bon'")
+        for key, anchor in self.month_animal_first.items():
+            _check_int(anchor, f"month_animal_first[{key!r}]")
+            if not 1 <= anchor <= 12:
+                raise ValueError(
+                    f"month_animal_first[{key!r}] must be 1..12, got {anchor!r}"
+                )
+
 
 BON_DEFAULT = BonConfig()
 
@@ -651,6 +714,10 @@ def _annual_on(record: AnnualObservance, td: TibetanDate, is_losar: bool,
     2021 the 1st lunar day is skipped, the month opens with day 2, and answering by the
     day number dropped the New Year event from the New Year day (audit 01.11, B-02).
     Everything else stays a position in the lunar sequence, exactly as published.
+
+    In a doubled (intercalary) month, ``"lunar_day"`` records match both the leap and
+    regular instances of that month number because no open Bön source states a general
+    suppression rule (R24); ``"new_year"`` matches only the single year-opening day.
     """
     if record.effective_from_year is not None and gregorian_year < record.effective_from_year:
         return False
@@ -669,15 +736,30 @@ class BonCalendar:
     """
 
     def __init__(self, config: BonConfig | None = None,
-                 tradition: TibetanTradition = TibetanTradition.PHUGPA,
+                 tradition: TibetanTradition | None = None,
                  calendar: Calendar | None = None) -> None:
         self.config = config or BON_DEFAULT
-        self._cal = calendar or Calendar(tradition)
+        if tradition is not None:
+            _check_tradition(tradition)
+        if calendar is not None:
+            if tradition is not None and calendar.tradition is not tradition:
+                raise ValueError(
+                    f"conflicting calendar tradition {calendar.tradition.value!r} "
+                    f"and explicit tradition={tradition.value!r}"
+                )
+            self._cal = calendar
+        else:
+            chosen = tradition if tradition is not None else TibetanTradition.PHUGPA
+            self._cal = Calendar(chosen)
+        self._losar_cache: dict[tuple[TibetanTradition, int, int], date] = {}
 
     def day(self, g: date) -> BonDay:
         td = self._cal.from_gregorian(g)
-        year = bon_year(g, self._cal, self.config)
-        is_losar = g == zhang_zhung_losar(year, self._cal, self.config)
+        year = _bon_year_from_td(td, self.config)
+        is_losar = (
+            td.month == self.config.year_start_horda_month
+            and g == self.losar(year)
+        )
         return BonDay(
             gregorian=g,
             horda=td,
@@ -691,7 +773,13 @@ class BonCalendar:
         )
 
     def losar(self, bon_year_number: int) -> date:
-        return zhang_zhung_losar(bon_year_number, self._cal, self.config)
+        _check_int(bon_year_number, "bon_year_number")
+        key = (self._cal.tradition, self.config.year_start_horda_month, bon_year_number)
+        cached = self._losar_cache.get(key)
+        if cached is None:
+            cached = zhang_zhung_losar(bon_year_number, self._cal, self.config)
+            self._losar_cache[key] = cached
+        return cached
 
     def published_losar_dates(self) -> Mapping[int, date]:
         return self.config.published_losar_dates

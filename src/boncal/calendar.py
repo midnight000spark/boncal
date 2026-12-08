@@ -26,6 +26,7 @@ from .engine import (
     TibetanMonth,
     TibetanTradition,
     TibetanYear,
+    _check_date,
     tibetan_calendar_for_year,
 )
 
@@ -54,6 +55,16 @@ def _check_tradition(value: TibetanTradition) -> TibetanTradition:
         raise TypeError(
             f"tradition must be a TibetanTradition member (PHUGPA or TSURPHU), got {value!r}")
     return value
+
+
+def _candidate_years(center: int) -> tuple[int, ...]:
+    """Candidate Gregorian years around ``center``, clipped to supported bounds."""
+    if not MIN_GREGORIAN_YEAR <= center <= MAX_GREGORIAN_YEAR:
+        return (center,)
+    return tuple(
+        y for y in (center, center - 1, center + 1)
+        if MIN_GREGORIAN_YEAR <= y <= MAX_GREGORIAN_YEAR
+    )
 
 
 class Calendar:
@@ -175,8 +186,9 @@ class Calendar:
 
     def from_gregorian(self, g: date) -> TibetanDate:
         """The Tibetan day for a Gregorian date (never a skipped day)."""
+        _check_date(g)
         # A Tibetan month can spill past its Gregorian year, hence the window.
-        for candidate in (g.year, g.year - 1, g.year + 1):
+        for candidate in _candidate_years(g.year):
             self.year_calendar(candidate)
             found = self._by_gregorian.get(g)
             if found is not None:
@@ -192,7 +204,7 @@ class Calendar:
         if t.is_skipped:
             raise ValueError("skipped Tibetan day has no Gregorian date")
         key = _day_key(t)
-        for candidate in (t.year, t.year - 1, t.year + 1):
+        for candidate in _candidate_years(t.year):
             self.year_calendar(candidate)
             found = self._by_tibetan.get(key)
             if found is not None and found.gregorian is not None:
@@ -204,7 +216,7 @@ class Calendar:
 
     def month(self, year: int, month: int, leap: bool = False) -> TibetanMonth:
         """One Tibetan month by its label (``year`` is the Tibetan label year)."""
-        for candidate in (year, year - 1, year + 1):
+        for candidate in _candidate_years(year):
             self.year_calendar(candidate)
             found = self._months.get((year, month, leap))
             if found is not None:

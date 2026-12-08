@@ -16,7 +16,7 @@
 алгоритмов всех календарей Бон. Подробности —
 [модель календаря](./docs/ru/calendar-model.md).
 
-> **Версия 1.0.0.** Распространение — через этот репозиторий и
+> **Версия 1.0.1.** Распространение — через этот репозиторий и
 > [GitHub Releases](https://github.com/midnight000spark/boncal/releases), **не PyPI**.
 > Стабильность относится к документированному API, а не к историческому подтверждению
 > каждого бонского правила. Это русский перевод; канон — [английский README](README.md).
@@ -28,15 +28,15 @@
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.0"
-python -m boncal --version                     # boncal 1.0.0
+python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.0.1"
+python -m boncal --version                     # boncal 1.0.1
 ```
 
 В Windows вместо `source` используйте `.venv\Scripts\Activate.ps1` в PowerShell.
 Можно также скачать wheel из релиза и установить его:
 
 ```bash
-python -m pip install /путь/к/boncal-1.0.0-py3-none-any.whl
+python -m pip install /путь/к/boncal-1.0.1-py3-none-any.whl
 ```
 
 Подготовка рабочего checkout — в [CONTRIBUTING](CONTRIBUTING.md).

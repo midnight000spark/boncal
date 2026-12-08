@@ -13,7 +13,11 @@
 #   2. immutable result types: `TibetanDate` / `TibetanMonth` / `TibetanYear` are frozen
 #      dataclasses, and `days` / `months` are tuples built by explicit copying constructors;
 #   3. tradition type validation: `_const` raises `TypeError` for anything but the two
-#      `TibetanTradition` members (upstream silently fell through to Tsurphu).
+#      `TibetanTradition` members (upstream silently fell through to Tsurphu);
+#   4. plain `date` validation (1.0.1): `_check_date` refuses `datetime` and non-`date` values
+#      with `TypeError` in `gregorian_to_tibetan` (D-7);
+#   5. month-endpoint pruning (1.0.1): `tibetan_calendar_for_year` skips months whose endpoints
+#      `[jdn(0)+1..jdn(30)]` cannot overlap `western_year` (identical output across 3..9997).
 # The canonical mathematical subset (`_true_jdn`, `_moon_tab`, `_sun_tab`, `_interp`, the
 # constant tables and epoch fields) is byte-for-byte the upstream file.
 # Full license texts: see LICENSE and NOTICE at the repository root.
@@ -43,7 +47,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
 from fractions import Fraction
 from functools import lru_cache
@@ -353,6 +357,15 @@ def _build_month(year: int, month: int, n: int, is_leap: bool,
     return TibetanMonth(number=month, is_leap_month=is_leap, days=days)
 
 
+def _check_date(g: date) -> date:
+    """Accept plain calendar date only; refuse datetime so time-of-day never enters (D-7)."""
+    if isinstance(g, datetime) or not isinstance(g, date):
+        raise TypeError(
+            f"expected datetime.date (not datetime), got {type(g).__name__}: {g!r}"
+        )
+    return g
+
+
 def tibetan_calendar_for_year(
     western_year: int,
     tradition: TibetanTradition = TibetanTradition.PHUGPA,
@@ -373,10 +386,17 @@ def tibetan_calendar_for_year(
         at the boundaries; ``TibetanMonth.is_leap_month`` flags leap months.
     """
     c = _const(tradition)
+    year_start_jdn = date(western_year, 1, 1).toordinal() + _JDN_GREGORIAN_OFFSET
+    year_end_jdn = date(western_year, 12, 31).toordinal() + _JDN_GREGORIAN_OFFSET
     months: list[TibetanMonth] = []
     for y in (western_year - 1, western_year, western_year + 1):
         for m in range(1, 13):
             for n, is_leap in _month_instances(y, m, c):
+                # Calendar days of month `n` span (jdn_0, jdn_30]; skip non-overlapping months.
+                jdn_0 = _true_jdn_cached(_true_jdn_key(c, 0, n))
+                jdn_30 = _true_jdn_cached(_true_jdn_key(c, 30, n))
+                if jdn_30 < year_start_jdn or jdn_0 >= year_end_jdn:
+                    continue
                 tm = _build_month(y, m, n, is_leap, c)
                 if any(td.gregorian is not None
                        and td.gregorian.year == western_year
@@ -401,8 +421,10 @@ def gregorian_to_tibetan(
         The matching ``TibetanDate`` (never a skipped day).
 
     Raises:
+        TypeError: if ``g`` is a ``datetime`` or not a ``date``.
         ValueError: if no Tibetan calendar day maps to ``g`` (should not occur).
     """
+    _check_date(g)
     c = _const(tradition)
     target = g.toordinal() + _JDN_GREGORIAN_OFFSET
     for y in (g.year - 1, g.year, g.year + 1):

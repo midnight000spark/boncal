@@ -7,6 +7,41 @@
 > The `0.x` sections record internal builds that predate the public repository; none of them is a
 > published release.
 
+## 1.0.1 — 2026-12-08
+
+Patch release addressing boundary-year bugs, strict input contracts, CLI error handling,
+performance and packaging hygiene. The public export surface (`boncal.__all__`), Phugpa/Tsurphu
+date conversions and canonical mathematical core (`_true_jdn`) are unchanged; invalid-input
+validation is tightened and anachronistic/typo entries in Bön observance data are corrected.
+
+- **Version.** `1.0.0` → `1.0.1`.
+- **Boundary years `3..9997`.** `Calendar.from_gregorian`, `to_gregorian`, `month`,
+  `zhang_zhung_losar` and `BonCalendar.day` clip candidate lookups to `3..9997` and no longer
+  crash on boundary years `3` and `9997`.
+- **Strict input contracts.** Passing a `datetime` instead of a plain `date` now raises
+  `TypeError` consistently in `gregorian_to_tibetan`, `Calendar.from_gregorian`, `bon_year`
+  and `BonCalendar.day`. Non-`int` (`bool`/`float`) inputs in `BonConfig` and Bön module
+  functions raise `TypeError`; out-of-range values and conflicting `(calendar, tradition)`
+  arguments raise `ValueError`. For `BonConfig(year_start_horda_month=1)`, year numbering now
+  aligns with the Tibetan year label without a `+1` shift.
+- **CLI hardening.** Syntax errors (strict `YYYY-MM-DD` across Python 3.10–3.15) and calendar or
+  range refusals (`ValueError`) are written to `stderr` with non-zero exit codes, no raw
+  traceback and clean `stdout` for `--json`.
+- **Attestation fallback.** An empty comparison-artifacts directory now falls back to the packaged
+  manifest (or raises `FileNotFoundError`) instead of returning `[]`.
+- **Performance.** `BonCalendar.day` no longer triggers a three-year Losar build outside the
+  year-opening month and caches `losar()` per `(tradition, bon_year)` without scanning private
+  caches. `tibetan_calendar_for_year` prunes non-overlapping months by their endpoints before
+  building full months, producing identical output.
+- **Bön data & documentation.** Clarified in `bon.py` module documentation that the Bön layer
+  is implemented as a preset over the Phugpa core while universal tradition-wide equivalence
+  remains a secondary-source claim; set `effective_from_year=2018` for the 33rd Menri Trizin
+  parinirvana anniversary (passing 2017-09-14 = Horda 7/24), fixed minor Russian typos in
+  observance labels, and documented doubled-month behavior for annual observances.
+- **Build & CI.** Relaxed `[build-system]` requirement to `setuptools>=77.0.0`, updated GitHub
+  Actions to Node 24 `@v7` releases, and added standalone `tests/test_bon.py` and
+  `tests/test_cli.py` to the public repository.
+
 ## 1.0.0 — 2026-11-29
 
 First public release, distributed as tagged source, a wheel and an sdist through GitHub,
