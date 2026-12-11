@@ -35,9 +35,10 @@ the epoch fields of `_PHUGPA` / `_TSURPHU` - is byte-for-byte the upstream file.
     unrecognised value.
   * Plain `date` validation. `_check_date()` refuses `datetime` and non-`date` values
     with `TypeError` in `gregorian_to_tibetan()`, so time-of-day never enters the core.
-  * Month-endpoint pruning. `tibetan_calendar_for_year()` skips months whose endpoints
-    cannot overlap `western_year` before calling `_build_month()`; the returned months
-    and days are identical.
+  * Month-endpoint pruning. `tibetan_calendar_for_year()` and
+    `gregorian_to_tibetan()` skip months whose endpoints cannot overlap the requested
+    year or date before calling `_build_month()`; the returned months and days are
+    identical.
 
 The measured price of the memoization and the details of the other four changes
 are recorded in the project's development notes, which are not part of this

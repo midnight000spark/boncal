@@ -116,7 +116,7 @@ code is not vendored are wired in as an external process — neither their code,
 nor their datasets end up in the tree. Exactly one component is vendored: the `dorjeduck/tibcal`
 core (MIT). It has five changes outside the canonical mathematical subset — memoization, immutable
 result types (`frozen` + `tuple`), tradition-type validation, plain-`date` validation and
-month-endpoint pruning in `tibetan_calendar_for_year`; the canonical subset (the body of
+month-endpoint pruning in `tibetan_calendar_for_year` and `gregorian_to_tibetan`; the canonical subset (the body of
 the calculation function, the tables and the constants) is byte-for-byte identical to the vendored
 upstream. Attribution of the changes is in [NOTICE](../NOTICE). The full list of components,
 versions, commits and licenses is there too.

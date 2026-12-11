@@ -7,6 +7,23 @@
 > The `0.x` sections record internal builds that predate the public repository; none of them is a
 > published release.
 
+## 1.1.1 — 2026-12-11
+
+Patch release tightening type validation on `Calendar`, fixing legacy `cp1252` CLI stdout
+encoding on Windows Python 3.10–3.14, and applying month-endpoint pruning to
+`gregorian_to_tibetan()`. The export surface (`boncal.__all__`), calendar answers, canonical
+mathematical core (`_true_jdn`), and Shen opt-in policy are unchanged.
+
+- **Version.** `1.1.0` → `1.1.1`.
+- **Consistent `Calendar` input validation.** `Calendar.year_calendar()` and `Calendar.month()`
+  now reject `bool`/`float`/non-`int` coordinates and non-`bool` `leap` with `TypeError`, matching
+  `Calendar.find_gregorian()`.
+- **Windows CLI encoding fix.** `boncal` now reconfigures default `sys.stdout`/`sys.stderr` streams
+  to UTF-8 when their encoding cannot represent Russian CLI text (fixing `UnicodeEncodeError` under
+  `cp1252` / `python -I` on Windows Python 3.10–3.14).
+- **Module-level conversion speedup.** `gregorian_to_tibetan()` skips non-overlapping months by
+  their `[jdn(0)+1..jdn(30)]` endpoints before building full months, producing identical results.
+
 ## 1.1.0 — 2026-12-08
 
 Minor release adding direct reverse Tibetan-date lookup, Bön date-range queries, and multi-mode

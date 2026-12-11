@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import sys
 
 import pytest
 
@@ -196,3 +197,15 @@ def test_cli_mode_conflicts_and_range_gap_errors() -> None:
     # Fail-closed gap day in range mode produces clean exit 1, empty stdout
     code_g, out_g, err_g = run("--tradition", "tsurphu", "--month", "1769-12", "--json")
     assert code_g == 1 and out_g == "" and "1769-12-28" in err_g
+
+
+def test_cli_handles_legacy_cp1252_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default sys.stdout using cp1252 (Windows Python < 3.15 isolated mode) must not crash."""
+    for argv in (["--losar", "2027"], ["2026-01-19"]):
+        raw = io.BytesIO()
+        wrapped = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+        monkeypatch.setattr(sys, "stdout", wrapped)
+        code = main(argv)
+        wrapped.flush()
+        text = raw.getvalue().decode("utf-8")
+        assert code == 0 and "Чжанчжун-лосар" in text, (argv, code, text)
