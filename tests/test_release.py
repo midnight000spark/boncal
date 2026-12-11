@@ -341,4 +341,9 @@ def test_smoke_gates_1_1_0_checks_by_version(
     assert not any("--losar" in cmd for cmd in commands)
     commands.clear()
     release.install_distributions((wheel, sdist), "1.1.0")
-    assert sum("--losar" in cmd for cmd in commands) == 2
+    losar_110 = [cmd for cmd in commands if "--losar" in cmd]
+    assert len(losar_110) == 2 and all("-X" in cmd and "utf8" in cmd for cmd in losar_110)
+    commands.clear()
+    release.install_distributions((wheel, sdist), "1.1.1")
+    losar_111 = [cmd for cmd in commands if "--losar" in cmd]
+    assert len(losar_111) == 2 and all("-X" not in cmd for cmd in losar_111)

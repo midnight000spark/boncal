@@ -207,3 +207,54 @@ def test_pruned_year_calendar_matches_full_three_year_scan(
                     expected.append(tm)
     expected.sort(key=lambda tm: next(td.julian_day for td in tm.days if td.gregorian is not None))
     assert tibetan_calendar_for_year(year, tradition).months == tuple(expected)
+
+
+def test_gregorian_to_tibetan_prunes_non_overlapping_months(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gregorian_to_tibetan must skip non-overlapping months and preserve exact answers."""
+    calls = 0
+    real_build = engine_module._build_month
+
+    def counted_build(*args: object, **kwargs: object) -> engine_module.TibetanMonth:
+        nonlocal calls
+        calls += 1
+        return real_build(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(engine_module, "_build_month", counted_build)
+    for tradition in TibetanTradition:
+        for d in (
+            date(3, 1, 1),
+            date(1700, 9, 13),
+            date(1847, 6, 13),
+            date(2023, 1, 10),
+            date(2023, 1, 11),
+            date(2024, 7, 6),
+            date(2024, 8, 5),
+            date(2026, 2, 18),
+            date(2026, 6, 15),
+            date(9997, 12, 31),
+        ):
+            calls = 0
+            got = gregorian_to_tibetan(d, tradition)
+            assert calls <= 2, f"{tradition} {d}: built {calls} months instead of <= 2"
+            # Verify exact agreement with unpruned scan
+            c = engine_module._const(tradition)
+            target = d.toordinal() + engine_module._JDN_GREGORIAN_OFFSET
+            expected = None
+            for y in (d.year - 1, d.year, d.year + 1):
+                for m in range(1, 13):
+                    for n, is_leap in engine_module._month_instances(y, m, c):
+                        for td in real_build(y, m, n, is_leap, c).days:
+                            if td.julian_day == target and not td.is_skipped:
+                                expected = td
+                                break
+                        if expected is not None:
+                            break
+                    if expected is not None:
+                        break
+                if expected is not None:
+                    break
+            assert got == expected, (tradition, d, got, expected)
+    with pytest.raises(ValueError, match="no Tibetan calendar day maps to"):
+        gregorian_to_tibetan(date(1769, 12, 28), TibetanTradition.TSURPHU)

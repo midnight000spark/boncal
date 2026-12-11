@@ -228,10 +228,27 @@ def _run_range(
     return 0
 
 
+def _ensure_utf8_stream(stream: TextIO) -> None:
+    """Reconfigure default stdio streams whose encoding cannot represent Russian CLI output."""
+    encoding = getattr(stream, "encoding", None)
+    if not encoding:
+        return
+    try:
+        "Ч·".encode(encoding)
+    except (LookupError, UnicodeEncodeError):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main(argv: list[str] | None = None, out: TextIO | None = None,
          err: TextIO | None = None) -> int:
     stream = out if out is not None else sys.stdout
     err_stream = err if err is not None else sys.stderr
+    if out is None:
+        _ensure_utf8_stream(stream)
+    if err is None:
+        _ensure_utf8_stream(err_stream)
     args = _parser().parse_args(argv)
     active_modes = sum(
         opt is not None for opt in (args.date, args.losar, args.month, args.year)

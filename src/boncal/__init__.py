@@ -32,7 +32,7 @@ from .engine import (
 )
 
 #: Single source of truth for the package version (read dynamically by pyproject.toml).
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 
 __all__ = [

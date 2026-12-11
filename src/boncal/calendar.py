@@ -156,6 +156,7 @@ class Calendar:
 
     def year_calendar(self, western_year: int) -> TibetanYear:
         """The full Tibetan calendar overlapping ``western_year`` (built once)."""
+        _check_int(western_year, "western_year")
         if not MIN_GREGORIAN_YEAR <= western_year <= MAX_GREGORIAN_YEAR:
             raise ValueError(f"год {western_year} вне диапазона boncal: "
                              f"{MIN_GREGORIAN_YEAR}..{MAX_GREGORIAN_YEAR}")
@@ -223,6 +224,10 @@ class Calendar:
 
     def month(self, year: int, month: int, leap: bool = False) -> TibetanMonth:
         """One Tibetan month by its label (``year`` is the Tibetan label year)."""
+        _check_int(year, "year")
+        _check_int(month, "month")
+        if not isinstance(leap, bool):
+            raise TypeError(f"leap must be a bool, got {leap!r}")
         for candidate in _candidate_years(year):
             self.year_calendar(candidate)
             found = self._months.get((year, month, leap))

@@ -14,8 +14,8 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.1.0"
-.venv/bin/python -m boncal --version          # boncal 1.1.0
+.venv/bin/python -m pip install "boncal @ git+https://github.com/midnight000spark/boncal.git@v1.1.1"
+.venv/bin/python -m boncal --version          # boncal 1.1.1
 ```
 
 Исходники с тегом и wheel распространяются через GitHub, не через PyPI. Установка wheel и

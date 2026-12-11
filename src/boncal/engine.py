@@ -16,8 +16,9 @@
 #      `TibetanTradition` members (upstream silently fell through to Tsurphu);
 #   4. plain `date` validation (1.0.1): `_check_date` refuses `datetime` and non-`date` values
 #      with `TypeError` in `gregorian_to_tibetan` (D-7);
-#   5. month-endpoint pruning (1.0.1): `tibetan_calendar_for_year` skips months whose endpoints
-#      `[jdn(0)+1..jdn(30)]` cannot overlap `western_year` (identical output across 3..9997).
+#   5. month-endpoint pruning (1.0.1 / 1.1.1): `tibetan_calendar_for_year` and
+#      `gregorian_to_tibetan` skip months whose endpoints `[jdn(0)+1..jdn(30)]` cannot
+#      overlap the requested year/date (identical output across 3..9997).
 # The canonical mathematical subset (`_true_jdn`, `_moon_tab`, `_sun_tab`, `_interp`, the
 # constant tables and epoch fields) is byte-for-byte the upstream file.
 # Full license texts: see LICENSE and NOTICE at the repository root.
@@ -430,6 +431,10 @@ def gregorian_to_tibetan(
     for y in (g.year - 1, g.year, g.year + 1):
         for m in range(1, 13):
             for n, is_leap in _month_instances(y, m, c):
+                jdn_0 = _true_jdn_cached(_true_jdn_key(c, 0, n))
+                jdn_30 = _true_jdn_cached(_true_jdn_key(c, 30, n))
+                if jdn_30 < target or jdn_0 >= target:
+                    continue
                 for td in _build_month(y, m, n, is_leap, c).days:
                     if td.julian_day == target and not td.is_skipped:
                         return td

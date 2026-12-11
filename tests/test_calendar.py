@@ -512,3 +512,19 @@ def test_find_gregorian_validates_types_bounds_and_missing_leap_month() -> None:
         cal.find_gregorian(2026, 1, 1, leap_month=1)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         cal.find_gregorian(2026, 1, 1, False)  # type: ignore[call-arg]
+
+
+def test_year_calendar_and_month_validate_int_and_bool_types() -> None:
+    """year_calendar() and month() reject bool/float/non-int and non-bool leap with TypeError."""
+    cal = Calendar()
+    for bad_year in (True, False, 2026.5, "2026", None):
+        with pytest.raises(TypeError, match="must be an int"):
+            cal.year_calendar(bad_year)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="must be an int"):
+            cal.month(bad_year, 1)  # type: ignore[arg-type]
+    for bad_month in (True, False, 1.0, "1", None):
+        with pytest.raises(TypeError, match="must be an int"):
+            cal.month(2026, bad_month)  # type: ignore[arg-type]
+    for bad_leap in (1, 0, "true", None):
+        with pytest.raises(TypeError, match="leap must be a bool"):
+            cal.month(2026, 1, leap=bad_leap)  # type: ignore[arg-type]

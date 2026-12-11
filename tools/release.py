@@ -350,7 +350,10 @@ def install_distributions(artifacts: tuple[Path, Path], expected_version: str) -
             )
             run([str(python), "-I", "-c", SMOKE, expected_version], outside)
             run([str(python), "-I", "-m", "boncal", "--version"], outside)
-            if tuple(int(part) for part in expected_version.split(".")) >= (1, 1, 0):
+            ver = tuple(int(part) for part in expected_version.split("."))
+            if ver >= (1, 1, 1):
+                run([str(python), "-I", "-m", "boncal", "--losar", "2027"], outside)
+            elif ver >= (1, 1, 0):
                 run([str(python), "-I", "-X", "utf8", "-m", "boncal", "--losar", "2027"], outside)
             run([str(python), "-m", "pip", "check"], outside)
 
