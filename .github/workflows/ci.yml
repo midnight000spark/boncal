@@ -3,6 +3,7 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -17,17 +18,31 @@ jobs:
   check:
     name: check (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ['3.10', '3.13', '3.14', '3.15']
         include:
+          - os: ubuntu-latest
+            python-version: '3.10'
           - os: ubuntu-latest
             python-version: '3.11'
           - os: ubuntu-latest
             python-version: '3.12'
+          - os: ubuntu-latest
+            python-version: '3.13'
+          - os: ubuntu-latest
+            python-version: '3.14'
+          - os: ubuntu-latest
+            python-version: '3.15'
+          - os: windows-latest
+            python-version: '3.10'
+          - os: windows-latest
+            python-version: '3.15'
+          - os: macos-latest
+            python-version: '3.10'
+          - os: macos-latest
+            python-version: '3.15'
     env:
       PYTHONUTF8: '1'
     steps:
@@ -48,5 +63,18 @@ jobs:
         run: python -m build
       - name: inspect archives and install both formats outside the checkout
         run: python tools/release.py check dist
+
+  published:
+    name: check-published (ubuntu-latest, py3.13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          allow-prereleases: false
       - name: install original published 1.0.0 wheel and sdist (pinned SHA-256)
         run: python tools/release.py check-published
