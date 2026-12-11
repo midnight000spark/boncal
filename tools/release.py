@@ -282,6 +282,15 @@ except UnconfirmedRuleError:
 else:
     raise AssertionError("Shen accepted without opt-in")
 assert bon.shen_month(8, accept_unconfirmed=True) == 9
+ver = tuple(int(part) for part in boncal.__version__.split("."))
+if ver >= (1, 1, 0):
+    cal = Calendar(TibetanTradition.PHUGPA)
+    assert cal.find_gregorian(2026, 1, 1) == (date(2026, 2, 18),)
+    assert cal.find_gregorian(2026, 1, 7) == ()
+    days = bon.days(date(2026, 1, 19), date(2026, 1, 20))
+    assert len(days) == 2 and days[0].is_losar
+    obs = bon.days(date(2026, 1, 19), date(2026, 1, 20), observances_only=True)
+    assert len(obs) == 1 and obs[0].is_losar
 print("PASS: installed version, typing, both traditions, round trip, range, Bon and Shen")
 """
 
@@ -341,6 +350,8 @@ def install_distributions(artifacts: tuple[Path, Path], expected_version: str) -
             )
             run([str(python), "-I", "-c", SMOKE, expected_version], outside)
             run([str(python), "-I", "-m", "boncal", "--version"], outside)
+            if tuple(int(part) for part in expected_version.split(".")) >= (1, 1, 0):
+                run([str(python), "-I", "-X", "utf8", "-m", "boncal", "--losar", "2027"], outside)
             run([str(python), "-m", "pip", "check"], outside)
 
 

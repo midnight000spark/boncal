@@ -324,3 +324,21 @@ def test_command_log_handles_legacy_console(
     console.flush()
     assert b"\\u0440" in captured.getvalue()
     assert environments[0]["PYTHONIOENCODING"] == "cp1252:backslashreplace"
+
+
+def test_smoke_gates_1_1_0_checks_by_version(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert "find_gregorian" in release.SMOKE
+    assert "bon.days(" in release.SMOKE
+    commands: list[list[str]] = []
+    monkeypatch.setattr(release, "run", lambda argv, cwd, env=None: commands.append(argv))
+    wheel, sdist = tmp_path / "a.whl", tmp_path / "a.tar.gz"
+    wheel.write_bytes(b"")
+    sdist.write_bytes(b"")
+    release.install_distributions((wheel, sdist), "1.0.0")
+    assert not any("--losar" in cmd for cmd in commands)
+    commands.clear()
+    release.install_distributions((wheel, sdist), "1.1.0")
+    assert sum("--losar" in cmd for cmd in commands) == 2
